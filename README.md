@@ -16,6 +16,12 @@ The ten fitted poses each have a named morph and a matching animation clip in th
 
 The jaw is a local X rotation on Mandible. The upper teeth follow Head. [Mira-Visemes.json](Mira-Visemes.json) gives angles in degrees and weights from 0 to 1. The studio's [presets](poses.json) and voice samples store Jaw Open as a fraction of the 12° range. Lip Part is 1 minus Lips Meet. The fitted poses include their lip movement.
 
+## Expression detail
+
+The upper and lower eyelids have separate contours. The laugh also raises the cheeks, widens the nostrils and opens the jaw by 6.2°. The dental arches are fitted once at rest and remain rigid during playback.
+
+The studio and companion Blender file fade in shading along the cheek folds, eyelids and lips. The GLB stores these optional layers on the head mesh under `extras.poseTint`. Each pose maps to two buffer view indices. The first contains little-endian unsigned 32-bit vertex indices. The second contains signed 8-bit RGB offsets for those vertices. Divide by 255, multiply by the pose weight and add to a unit RGB multiplier on the base vertex color in display space. Standard glTF viewers play the geometry and jaw clips without this shading.
+
 ## Development
 
 Run `python3 -m http.server 3000` in this directory and open http://localhost:3000/. The static site uses relative links and WebGL 2 with a software fallback.

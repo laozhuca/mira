@@ -9,6 +9,7 @@ export async function loadRig(canvas){
   const url=URL.createObjectURL(new Blob([bytes(def.bufferView,Uint8Array)],{type:def.mimeType}))
   const img=new Image();img.src=url;await img.decode();URL.revokeObjectURL(url);return img
  }))
+ const faceMask=name=>name.startsWith('Pose ')&&!['Pose Ah','Pose Ee','Pose Oh','Pose F V'].includes(name)
  const parts=doc.meshes.map((m,i)=>{
   const p=m.primitives[0],a=p.attributes,targets=[]
   for(const [index,t] of (p.targets||[]).entries()){
@@ -19,7 +20,9 @@ export async function loadRig(canvas){
   const weights=access(a.WEIGHTS_0),moving=[]
   for(let j=0;j<weights.length;j+=4)if(weights[j+3]>0)moving.push(j/4)
   const isTooth=m.name.endsWith('teeth')
-  return {moving,isTooth,baseNormal:access(a.NORMAL).slice(),base,pos:base.slice(),indices:access(p.indices),uv:access(a.TEXCOORD_0),normal:access(a.NORMAL),weights:access(a.WEIGHTS_0),targets,color,skin:i===0,tex:images[doc.materials[p.material].pbrMetallicRoughness.baseColorTexture?.index]}
+  const layers=Object.entries(m.extras?.poseTint||{}).map(([name,[index,delta]])=>
+    [name,bytes(index,Uint32Array),bytes(delta,Int8Array)])
+  return {layers,baseColor:layers.length?color.slice():null,moving,isTooth,baseNormal:access(a.NORMAL).slice(),base,pos:base.slice(),indices:access(p.indices),uv:access(a.TEXCOORD_0),normal:access(a.NORMAL),weights:access(a.WEIGHTS_0),targets,color,skin:i===0,tex:images[doc.materials[p.material].pbrMetallicRoughness.baseColorTexture?.index]}
  })
  const names=[...new Set(['Jaw Open','Lip Part','Pucker','Stretch',...parts.flatMap(p=>p.targets.map(x=>x[0]))])]
  const jawIndex=doc.nodes.findIndex(n=>n.name==='Mandible')
@@ -64,9 +67,25 @@ export async function loadRig(canvas){
    part.hidden=view.teeth?!part.isTooth:part.isTooth&&sealed
    if(part.hidden)continue
    pos.set(base)
+   // Keep expression shading attached to the same vertices as the moving skin.
+   // A speaking mouth replaces only the lower part of an emotional pose.
+   if(part.layers.length){
+    const {color,baseColor}=part
+    color.set(baseColor)
+    for(const [name,ids,delta] of part.layers){
+     const f=pose[name]||0
+     if(!f)continue
+     const weight=faceMask(name)?mute:0
+     for(let j=0;j<ids.length;j++){
+      const i=3*ids[j],y=base[i+1]
+      const gain=f*(1-weight*Math.max(0,Math.min(1,(.398-y)/.03)))/255
+      for(let c=0;c<3;c++)color[i+c]+=baseColor[i+c]*gain*delta[3*j+c]
+     }
+    }
+   }
    for(let [name,id,d] of targets){
     const f=pose[name]||0;if(!f)continue
-    const face=name.startsWith('Pose ')&&!['Pose Ah','Pose Ee','Pose Oh','Pose F V'].includes(name)
+    const face=faceMask(name)
     for(let j=0;j<id.length;j++){
      let a=id[j]*3,b=j*3,weight=f
      if(face){
@@ -163,6 +182,7 @@ function graphics(g,parts){
    g.enableVertexAttribArray(id);g.vertexAttribPointer(id,n,g.FLOAT,false,0,0)
    if(name==='vertex')p.xyz=b
    if(name==='normal')p.nbo=b
+   if(name==='color')p.cbo=b
   }
   if(p.skin){
    const edge=new Uint32Array(p.indices.length*2)
@@ -188,6 +208,7 @@ function graphics(g,parts){
   for(const p of parts){
    if(p.hidden)continue
    g.bindVertexArray(p.vao)
+   if(p.layers.length){g.bindBuffer(g.ARRAY_BUFFER,p.cbo);g.bufferSubData(g.ARRAY_BUFFER,0,p.color)}
    if(p.moving.length){g.bindBuffer(g.ARRAY_BUFFER,p.nbo);g.bufferSubData(g.ARRAY_BUFFER,0,p.normal)}
    g.bindBuffer(g.ARRAY_BUFFER,p.xyz);g.bufferSubData(g.ARRAY_BUFFER,0,p.pos)
    g.uniform1i(loc('body'),+p.skin);g.uniform1i(loc('painted'),+!!p.tex)
