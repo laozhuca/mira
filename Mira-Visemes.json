@@ -14,7 +14,7 @@
     "Pose Laugh": 6.2,
     "Pose Surprise": 8.4,
     "Pose Pout": 0,
-    "Pose Ah": 6.5,
+    "Pose Ah": 7.5,
     "Pose Ee": 0.2,
     "Pose Oh": 3.8,
     "Pose F V": 0.55
@@ -33,12 +33,12 @@
       "Stretch": 0.0
     },
     "AA": {
-      "Jaw Open": 6.5,
+      "Jaw Open": 7.5,
       "Lips Meet": 1,
       "Pose Ah": 1
     },
     "E": {
-      "Jaw Open": 2.708,
+      "Jaw Open": 3.108,
       "Lips Meet": 1,
       "Pose Ee": 0.54,
       "Pose Ah": 0.4
@@ -64,7 +64,7 @@
       "Pose F V": 1
     },
     "TH": {
-      "Jaw Open": 1.624,
+      "Jaw Open": 1.864,
       "Lips Meet": 1,
       "Pose Ah": 0.24,
       "Pose Ee": 0.32
@@ -82,25 +82,25 @@
       "Pose F V": 0.25
     },
     "T": {
-      "Jaw Open": 1.581,
+      "Jaw Open": 1.811,
       "Lips Meet": 1,
       "Pose Ee": 0.43,
       "Pose Ah": 0.23
     },
     "K": {
-      "Jaw Open": 3.353,
+      "Jaw Open": 3.863,
       "Lips Meet": 1,
       "Pose Ah": 0.51,
       "Pose Ee": 0.19
     },
     "R": {
-      "Jaw Open": 3.596,
+      "Jaw Open": 3.816,
       "Lips Meet": 1,
       "Pose Oh": 0.57,
       "Pose Ah": 0.22
     },
     "H": {
-      "Jaw Open": 3.77,
+      "Jaw Open": 4.35,
       "Lips Meet": 1,
       "Pose Ah": 0.58
     }

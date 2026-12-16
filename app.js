@@ -223,13 +223,17 @@ function tab(v,speech=false){
 }
 $('speech').onclick=()=>tab(false,true);$('tune').onclick=()=>tab(true,visemes);$('presets').onclick=()=>tab(false)
 $('reset').onclick=()=>{manual={};sync()};$('motion').onchange=()=>dirty=true
-// Open a stable side view for checking the bite. Ordinary visits keep the default camera.
-const profile=new URLSearchParams(globalThis.location?.search).get('profile')
-if(profile==='Grin'||profile==='Laugh'){
- select(profile)
+// Use a fixed camera and a still pose for direct comparison links.
+const params=new URLSearchParams(globalThis.location?.search)
+const profile=params.get('profile')
+const requested=profile||params.get('voice')
+const speechPose=['Ah','Oh','Ee','FV'].includes(requested)
+if(speechPose||profile==='Grin'||profile==='Laugh'){
+ if(speechPose)tab(false,true)
+ select(requested==='FV'?'F V':requested)
  current=basePose()
- view.yaw=-Math.PI/2
- setZoom(1.5)
+ if(profile)view.yaw=-Math.PI/2
+ setZoom(profile?1.5:1.75)
  $('motion').checked=false
 }
 let speechMix=0

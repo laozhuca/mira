@@ -6,6 +6,8 @@ Mira has six fitted expressions and four fitted speech poses. Try **Grin** and *
 
 Open [Grin in profile](mira-3d-studio.html?profile=Grin) or [Laugh in profile](mira-3d-studio.html?profile=Laugh) to inspect the lips and teeth at 150% zoom with idle motion off. Switch poses to keep the same camera angle. Use the center control to return to the front.
 
+Inspect [Ah](mira-3d-studio.html?voice=Ah), [Oh](mira-3d-studio.html?voice=Oh), [Ee](mira-3d-studio.html?voice=Ee) or [F/V](mira-3d-studio.html?voice=FV) up close. To compare lip projection, start in [profile](mira-3d-studio.html?profile=Ah) and switch between the four visemes. Ah opens the jaw by 7.5°. Oh rounds the lips and keeps the teeth covered. Ee exposes both rows. F/V tucks the lower lip against the upper front teeth.
+
 The built-in lines use timed phonemes. Locally selected audio stays in the browser. Its mouth shapes are estimated from sound energy and frequency. Playing a voice gives speech control of the mouth while preserving the expression around the eyes.
 
 ## Rig
@@ -22,7 +24,7 @@ The jaw is a local X rotation on Mandible. The upper teeth follow Head. [Mira-Vi
 
 The upper and lower eyelids have separate contours. The laugh also raises the cheeks, widens the nostrils and opens the jaw by 6.2°. The dental arches are fitted once at rest and remain rigid during playback.
 
-The studio and companion Blender file fade in shading along the cheek folds, eyelids and lips. The GLB stores these optional layers on the head mesh under `extras.poseTint`. Each pose maps to two buffer view indices. The first contains little-endian unsigned 32-bit vertex indices. The second contains signed 8-bit RGB offsets for those vertices. Divide by 255, multiply by the pose weight and add to a unit RGB multiplier on the base vertex color in display space. Standard glTF viewers play the geometry and jaw clips without this shading.
+The studio and companion Blender file fade in shading along the cheek folds, eyelids and lips, with speech-dependent shadows on the teeth and tongue. The GLB stores these optional layers on the corresponding meshes under `extras.poseTint`. Each pose maps to two buffer view indices. The first contains little-endian unsigned 32-bit vertex indices. The second contains signed 8-bit RGB offsets for those vertices. Divide by 255, multiply by the pose weight and add to a unit RGB multiplier on the base vertex color in display space. Standard glTF viewers play the geometry and jaw clips without this shading.
 
 ## Development
 

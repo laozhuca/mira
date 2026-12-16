@@ -73,6 +73,7 @@ export async function loadRig(canvas){
     const {color,baseColor}=part
     color.set(baseColor)
     for(const [name,ids,delta] of part.layers){
+     if(view.teeth)break // Show the arches without shadows cast by the lips.
      const f=pose[name]||0
      if(!f)continue
      const weight=faceMask(name)?mute:0
