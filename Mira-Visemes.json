@@ -1,0 +1,101 @@
+{
+  "name": "Mira | speech controls",
+  "units": {
+    "Jaw Open": "degrees",
+    "Lips Meet": "0..1",
+    "Pucker": "0..1",
+    "Stretch": "0..1"
+  },
+  "poses": {
+    "rest": {
+      "Jaw Open": 0.0,
+      "Lips Meet": 1.0,
+      "Pucker": 0.0,
+      "Stretch": 0.0
+    },
+    "MBP": {
+      "Jaw Open": 0.0,
+      "Lips Meet": 1.0,
+      "Pucker": 0.0,
+      "Stretch": 0.0
+    },
+    "AA": {
+      "Jaw Open": 11.0,
+      "Lips Meet": 0.0,
+      "Pucker": 0.0,
+      "Stretch": 0.2
+    },
+    "E": {
+      "Jaw Open": 7.0,
+      "Lips Meet": 0.0,
+      "Pucker": 0.0,
+      "Stretch": 0.6
+    },
+    "I": {
+      "Jaw Open": 4.0,
+      "Lips Meet": 0.0,
+      "Pucker": 0.0,
+      "Stretch": 1.0
+    },
+    "O": {
+      "Jaw Open": 8.0,
+      "Lips Meet": 0.0,
+      "Pucker": 0.8,
+      "Stretch": 0.0
+    },
+    "U": {
+      "Jaw Open": 3.0,
+      "Lips Meet": 0.0,
+      "Pucker": 1.0,
+      "Stretch": 0.0
+    },
+    "FV": {
+      "Jaw Open": 2.5,
+      "Lips Meet": 0.35,
+      "Pucker": 0.0,
+      "Stretch": 0.2
+    },
+    "TH": {
+      "Jaw Open": 4.0,
+      "Lips Meet": 0.0,
+      "Pucker": 0.0,
+      "Stretch": 0.3
+    },
+    "CH": {
+      "Jaw Open": 3.0,
+      "Lips Meet": 0.0,
+      "Pucker": 0.6,
+      "Stretch": 0.0
+    },
+    "S": {
+      "Jaw Open": 1.5,
+      "Lips Meet": 0.0,
+      "Pucker": 0.0,
+      "Stretch": 0.6
+    },
+    "T": {
+      "Jaw Open": 3.5,
+      "Lips Meet": 0.0,
+      "Pucker": 0.0,
+      "Stretch": 0.3
+    },
+    "K": {
+      "Jaw Open": 5.0,
+      "Lips Meet": 0.0,
+      "Pucker": 0.0,
+      "Stretch": 0.2
+    },
+    "R": {
+      "Jaw Open": 3.5,
+      "Lips Meet": 0.0,
+      "Pucker": 0.5,
+      "Stretch": 0.0
+    },
+    "H": {
+      "Jaw Open": 6.0,
+      "Lips Meet": 0.0,
+      "Pucker": 0.0,
+      "Stretch": 0.2
+    }
+  }
+}
