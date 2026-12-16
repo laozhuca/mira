@@ -1,13 +1,23 @@
 # Mira 3D Studio
 
-[Open the studio](https://laozhuca.github.io/mira/) · [Single-file HTML](https://laozhuca.github.io/mira/mira-3d-studio.html) · [Animated GLB](Mira-3D.glb)
+[Studio](index.html) · [Offline HTML](mira-3d-studio.html) · [Rigged GLB](Mira-3D.glb)
 
-Pose Mira, play a voice sample, or try a local audio file. Audio you select stays in your browser. The sample lines use timed phonemes. Local audio uses estimated mouth motion.
+Mira has six fitted expressions and four fitted speech poses. Try **Grin** and **Laugh** to compare the cheeks, lips and jaw. Select **Neutral** to rest the face. **Intensity** blends any preset, and **Fine-tune** lets you mix individual controls. **Teeth** isolates the two dental arches.
 
-Use **Teeth** to isolate the dental arches. Under **Fine-tune**, move **Jaw Open** between 0° and 12°. The upper teeth follow the skull and the lower teeth rotate with the mandible. **Lips Meet** controls the lip seal independently. The [speech targets](Mira-Visemes.json) give jaw angles in degrees.
+The built-in lines use timed phonemes. Locally selected audio stays in the browser. Its mouth shapes are estimated from sound energy and frequency. Playing a voice gives speech control of the mouth while preserving the expression around the eyes.
+
+## Rig
+
+| Expression controls | Speech controls |
+|---|---|
+| Smile, Grin, Wink, Laugh, Surprise, Pout | Ah, Ee, Oh, F V |
+
+The ten fitted poses each have a named morph and a matching animation clip in the GLB. The first animation is a combined performance. The next ten animate individual poses from rest to full strength and back. Play an individual clip to apply the jaw rotation with the shape. For programmatic use, apply the same weights to all matching morphs, including the mouth lining and tongue.
+
+The jaw is a local X rotation on Mandible. The upper teeth follow Head. [Mira-Visemes.json](Mira-Visemes.json) gives angles in degrees and weights from 0 to 1. The studio's [presets](poses.json) and voice samples store Jaw Open as a fraction of the 12° range. Lip Part is 1 minus Lips Meet. The fitted poses include their lip movement.
 
 ## Development
 
-Run `python3 -m http.server 3000` in the repository root and open http://localhost:3000/. The site uses relative links for GitHub Pages. The main files are `index.html`, `style.css`, `app.js` and `rig.js`. The renderer uses WebGL 2 with a software fallback.
+Run `python3 -m http.server 3000` in this directory and open http://localhost:3000/. The static site uses relative links and WebGL 2 with a software fallback.
 
-Run `python3 tools/build_offline.py` after changing the studio or its assets. Commit the regenerated `mira-3d-studio.html` alongside the source. To use it offline, save the single-file HTML and open it locally.
+Run `python3 tools/build_offline.py` after changing the studio or its assets. Save the resulting `mira-3d-studio.html` to use the studio offline.

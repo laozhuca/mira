@@ -27,7 +27,7 @@
 <nav><button aria-pressed="true" id="presets">Expressions</button><button aria-pressed="false" id="speech">Visemes</button><button id="tune" aria-pressed="false">Fine-tune</button></nav>
 <div id="express">
 <div id="tiles"></div>
-<label class="row" for="power">Intensity<output id="amount">100%</output></label>
+<div class="row blend"><label for="power">Intensity <output id="amount">100%</output></label><button id="neutral" aria-pressed="true" title="Return to neutral"><i data-icon="reset"></i>Neutral</button></div>
 <input id="power" aria-label="Expression intensity" type="range" min="0" max="100" value="100">
 </div>
 <div id="custom" hidden>
@@ -46,7 +46,7 @@
 </section>
 </main>
 <dialog id="guide"><div class="row"><h2>Studio guide</h2><button id="close" data-title="Close guide"><i data-icon="close"></i></button></div>
-<h3>Pose Mira</h3><p>Pick an expression or a speech shape under Visemes. Use Intensity to blend the pose with Neutral. Open Fine-tune to adjust individual controls or turn off idle motion.</p>
+<h3>Pose Mira</h3><p>Pick an expression or a speech shape under Visemes. Blend toward the resting face with Intensity. Click Neutral to clear the pose. In Fine-tune, the ten Pose sliders coordinate the mouth and jaw. You can also change individual controls or switch off idle motion.</p>
 <h3>Try a voice</h3><p>Choose a line and press play. The three samples use timed speech sounds. Your own audio stays in this tab and drives jaw and lip motion from loudness and frequency. Click the waveform to seek. Stop playback to pose the lips manually.</p>
 <h3>Check the jaw</h3><p>Tap Teeth to isolate the two rows. Play the reel or move Jaw Open in Fine-tune from 0° to 12°. The top teeth stay with the skull while the bottom teeth follow the hinge. Lips Meet controls the seal separately.</p><h3>Inspect the rig</h3><p>Drag or use the arrow keys to rotate the 3D model. Use the orbit button to spin it, the sun for lighting and the mesh for wireframe. Reset restores the camera.</p>
 <h3>Use the 3D files</h3><p>Download GLB saves the animated model loaded here. The companion Blender project includes a control rig. Select Mira at frame 306 and open Object Properties › Custom Properties.</p>

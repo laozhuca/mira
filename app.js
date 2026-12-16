@@ -35,7 +35,7 @@ const range=r=>r.style.setProperty('--value',100*(r.value-r.min)/(r.max-r.min)+'
 let visemes=false
 function tiles(){
  $('tiles').replaceChildren()
- for(const [i,name] of (visemes?['Ah','Oh','Ee','F V','M B P','L T']:['Neutral','Smile','Wink','Laugh','Surprise','Pout']).entries()){
+ for(const [i,name] of (visemes?['Ah','Oh','Ee','F V','M B P','L T']:['Smile','Grin','Wink','Laugh','Surprise','Pout']).entries()){
  const b=document.createElement('button');b.className='tile';b.dataset.pose=name
  b.innerHTML='<div><img alt="" src="p'+(visemes?i+7:i)+'.webp"><i>'+svg('check')+'</i></div>'+name.replaceAll(' ',' / ')
  b.onclick=()=>select(name);$('tiles').append(b)
@@ -45,11 +45,14 @@ tiles()
 function select(name){
  endReel()
  if(sound.paused&&sound.currentTime)stopVoice()
- chosen=name
+ chosen=name;pressed($('neutral'),name==='Neutral')
  for(let b of $('tiles').children)pressed(b,b.dataset.pose===chosen)
  dirty=true
 }
 select('Neutral')
+$('neutral').onclick=()=>{stopVoice();select('Neutral')}
+const poseKeys=Object.keys(poses).map(n=>'Pose '+n).filter(n=>poses[n.slice(5)][n])
+const speechKeys=['Pose Ah','Pose Ee','Pose Oh','Pose F V']
 $('power').oninput=()=>{endReel();$('amount').textContent=$('power').value+'%';range($('power'));dirty=true}
 const time=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 function stopVoice(){sound.pause();sound.currentTime=0;progress();dirty=true}
@@ -107,7 +110,15 @@ $('file').onchange=async e=>{
   const curves=energy.map((v,i)=>{
    const a=Math.min(1,Math.max(0,(v/max-.024)*1.5)**.68)
    const h=Math.min(1,high[i]*1.32)
-   return {'Lip Part':Math.min(1,a*2.4),'Jaw Open':a*(1-h*.75),'Pucker':a*Math.max(0,.76-2.5*h),'Teeth Show':h*Math.sqrt(a)*.8,'Stretch':h*a*.4}
+   const round=Math.max(0,1-3*h),air=Math.min(1,h*1.5),level=Math.min(1,1.3*a)
+   const weights=[a*(1-air)*(1-round),air*.68,round*(1-air),air*.32]
+   const sum=weights.reduce((s,v)=>s+v,0)||1
+   const frame={'Jaw Open':0}
+   speechKeys.forEach((k,j)=>{
+    frame[k]=level*weights[j]/sum
+    frame['Jaw Open']+=frame[k]*poses[k.slice(5)]['Jaw Open']
+   })
+   return frame
   })
   const peaks=Array.from({length:80},(_,i)=>{
    let val=0;for(let j=Math.floor(i*energy.length/80);j<(i+1)*energy.length/80;j++)val=Math.max(val,energy[j]);return 100*Math.sqrt(val/max)
@@ -117,7 +128,8 @@ $('file').onchange=async e=>{
   line.add(new Option(file.name,3));line.value='3';pick()
  }catch{error('Choose a playable audio file with sound, such as an MP3 or WAV.')}finally{ctx?.close()}
 }
-const {render,names,view,reel,duration}=await rigPromise.catch(e=>{error('The rig could not load. Refresh in a current browser.');throw e})
+const {render,names:allKeys,view,reel,duration}=await rigPromise.catch(e=>{error('The rig could not load. Refresh in a current browser.');throw e})
+const names=[...new Set(['Jaw Open','Lip Part',...poseKeys,...allKeys])]
 $('play').disabled=false;$('reel').disabled=false
 function endReel(){
  if(reelStart===null)return
@@ -190,6 +202,12 @@ for(const [i,n] of names.entries()){
  r.oninput=()=>{
   if(!sound.paused||sound.currentTime)stopVoice()
   manual[n]=n==='Jaw Open'?+r.value/12:n==='Lip Part'?1-r.value/100:+r.value/100
+  if(poseKeys.includes(n)){
+   // Keep pose interpolation convex so two full-strength smiles cannot stack.
+   const others=poseKeys.filter(k=>k!==n),sum=others.reduce((s,k)=>s+(manual[k]||0),0)
+   if(sum>1-manual[n])for(const k of others)manual[k]=(manual[k]||0)*(1-manual[n])/sum
+   manual['Jaw Open']=poseKeys.reduce((s,k)=>s+(manual[k]||0)*(poses[k.slice(5)]['Jaw Open']||0),0)
+  }
   // Prevent eyelids crossing, even with a wink or a squint.
   if(n==='Squint'||n==='Eyes Wide'){manual['Blink R']=manual['Blink L']=0;manual[n==='Squint'?'Eyes Wide':'Squint']=0}
   if(n.startsWith('Blink'))manual['Eyes Wide']=manual.Squint=0
@@ -205,6 +223,7 @@ function tab(v,speech=false){
 }
 $('speech').onclick=()=>tab(false,true);$('tune').onclick=()=>tab(true,visemes);$('presets').onclick=()=>tab(false)
 $('reset').onclick=()=>{manual={};sync()};$('motion').onchange=()=>dirty=true
+let speechMix=0
 let start=performance.now(),nextBlink=3.8,lastMotion=-1
 function animate(ms){
  requestAnimationFrame(animate)
@@ -227,7 +246,7 @@ function animate(ms){
  const clip=clips[line.value]
  if(moving){
   const c=clip.curves[Math.min(clip.curves.length-1,Math.floor(sound.currentTime*60))]||{}
-  for(const n of ['Jaw Open','Lip Part','Pucker','Teeth Show','Lip Press','Stretch','F V','Frown','Tongue Up','Smile L','Smile R'])goal[n]=goal[n]*(n.startsWith('Smile')?.42:0)+(c[n]||0)
+  for(const n of [...speechKeys,'Jaw Open','Lip Part','Pucker','Teeth Show','Lip Press','Stretch','F V','Frown','Tongue Up','Smile L','Smile R'])goal[n]=goal[n]*(n.startsWith('Smile')?.42:0)+(c[n]||0)
   for(const n of ['Brow R','Brow L'])goal[n]=Math.min(1,goal[n]+.12+.12*Math.sin(sound.currentTime*8))
   progress()
  }
@@ -237,6 +256,11 @@ function animate(ms){
   if(Math.abs(diff)>.001)dirty=true
   pose[n]=current[n]
  }
+ const targetMix=moving?1:0
+ speechMix=targetMix+(speechMix-targetMix)*Math.exp(-dt*(moving?55:16))
+ if(Math.abs(speechMix-targetMix)>.001)dirty=true
+ else speechMix=targetMix
+ pose.speechMix=speechMix
  if(idle){
   pose.breath=.78*Math.sin(t*1.97)
   pose.turn=.042*Math.sin(t*1.5)+(moving?.068*Math.sin(3*sound.currentTime):0)

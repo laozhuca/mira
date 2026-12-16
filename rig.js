@@ -57,7 +57,8 @@ export async function loadRig(canvas){
   let scale=Math.min(devicePixelRatio,gl?2:1,(gl?1950:720)/Math.max(w,h))
   if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(h*scale)){canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)}
   const angle=(pose['Jaw Open']||0)*Math.PI/15
-  const sealed=angle<Math.PI/360&&(pose['Lip Part']||0)<.1&&(pose['Teeth Show']||0)<.05&&(pose['F V']||0)<.05
+  const sealed=angle<Math.PI/9000&&(pose['Lip Part']||0)<.1&&(pose['Teeth Show']||0)<.05&&(pose['F V']||0)<.05
+  const mute=pose.speechMix||0
   for(const part of parts){
    const {base,pos,targets,weights,moving,normal,baseNormal}=part
    part.hidden=view.teeth?!part.isTooth:part.isTooth&&sealed
@@ -65,8 +66,18 @@ export async function loadRig(canvas){
    pos.set(base)
    for(let [name,id,d] of targets){
     const f=pose[name]||0;if(!f)continue
+    const face=name.startsWith('Pose ')&&!['Pose Ah','Pose Ee','Pose Oh','Pose F V'].includes(name)
     for(let j=0;j<id.length;j++){
-     let a=id[j]*3,b=j*3;pos[a]+=d[b]*f;pos[a+1]+=d[b+1]*f;pos[a+2]+=d[b+2]*f
+     let a=id[j]*3,b=j*3,weight=f
+     if(face){
+      // Give speech control of the mouth while retaining the brows and cheek lift.
+      const y=base[a+1]
+      const mouth=Math.max(0,Math.min(1,(.398-y)/.03))
+      weight*=1-mute*mouth
+      const blink=pose[base[a]<0?'Blink R':'Blink L']||0
+      if(blink)weight*=1-blink*Math.min(1,Math.max(0,(.477-y)/.022),Math.max(0,(y-.397)/.019))
+     }
+     pos[a]+=d[b]*weight;pos[a+1]+=d[b+1]*weight;pos[a+2]+=d[b+2]*weight
     }
    }
    // Lip offsets are applied before the local, weighted rotation at the hinge.
