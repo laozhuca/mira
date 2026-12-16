@@ -127,3 +127,6 @@ nav button:hover{color:var(--active)}
 #teeth{width:auto;padding:0 13px;font-weight:600;font-size:.87rem}
 #degrees{display:inline-block;font-variant-numeric:tabular-nums;margin-left:4px}
 @media(max-width:440px){#teeth{padding:0 10px;font-size:.8rem}.live{gap:5px;padding:0 9px}.view{gap:5px}.view button{width:31px;height:31px}}
+
+/* Keep the portrait framed while the eye and mouth controls scroll. */
+#sliders{flex:1 1 0px;contain:size}

@@ -22,7 +22,10 @@ export async function loadRig(canvas){
   const isTooth=m.name.endsWith('teeth')
   const layers=Object.entries(m.extras?.poseTint||{}).map(([name,[index,delta]])=>
     [name,bytes(index,Uint32Array),bytes(delta,Int8Array)])
-  return {layers,baseColor:layers.length?color.slice():null,moving,isTooth,baseNormal:access(a.NORMAL).slice(),base,pos:base.slice(),indices:access(p.indices),uv:access(a.TEXCOORD_0),normal:access(a.NORMAL),weights:access(a.WEIGHTS_0),targets,color,skin:i===0,tex:images[doc.materials[p.material].pbrMetallicRoughness.baseColorTexture?.index]}
+  const closed=Object.entries(m.extras?.lidColor||{}).map(([name,[index,rgba]])=>
+   [name,bytes(index,Uint32Array),bytes(rgba,Uint8Array)])
+  const lid=closed.length?new Float32Array(base.length/3*4):null
+  return {closed,lid,layers,baseColor:layers.length?color.slice():null,moving,isTooth,baseNormal:access(a.NORMAL).slice(),base,pos:base.slice(),indices:access(p.indices),uv:access(a.TEXCOORD_0),normal:access(a.NORMAL),weights:access(a.WEIGHTS_0),targets,color,skin:i===0,tex:images[doc.materials[p.material].pbrMetallicRoughness.baseColorTexture?.index]}
  })
  const names=[...new Set(['Jaw Open','Lip Part','Pucker','Stretch',...parts.flatMap(p=>p.targets.map(x=>x[0]))])]
  const jawIndex=doc.nodes.findIndex(n=>n.name==='Mandible')
@@ -51,6 +54,21 @@ export async function loadRig(canvas){
   pose.headMatrix=new Float32Array([1-2*y*y-2*z*z,2*x*y+2*w*z,2*x*z-2*w*y,2*x*y-2*w*z,1-2*x*x-2*z*z,2*y*z+2*w*x,2*x*z+2*w*y,2*y*z-2*w*x,1-2*x*x-2*y*y])
   return pose
  }
+ const unit=x=>Math.max(0,Math.min(1,x))
+ // Use the same regional weights for the material and the geometry.
+ // All positions are in rest space, with positive Y pointing up.
+ function influence(name,amount,pose,base,i){
+  const y=base[i+1]
+  if(faceMask(name))amount*=1-(pose.speechMix||0)*unit((.398-y)/.03)
+  else if(pose.eyeSpeech && name in pose.eyeSpeech){
+   amount+=(pose.eyeSpeech[name]-amount)*pose.speechMix*unit((y-.385)/.014)
+  }
+  if(name.startsWith('Pose ')||name==='Eyes Wide'||name==='Squint'){
+   const blink=pose[base[i]<0?'Blink R':'Blink L']||0
+   if(blink)amount*=1-blink*unit(Math.min((.477-y)/.022,(y-.397)/.015))
+  }
+  return amount
+ }
  const view={zoom:1,yaw:0,tilt:0,wire:false,spin:false,light:0}
  const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:false})
  const paint=gl?graphics(gl,parts):software(canvas,parts)
@@ -61,12 +79,26 @@ export async function loadRig(canvas){
   if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(h*scale)){canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)}
   const angle=(pose['Jaw Open']||0)*Math.PI/15
   const sealed=angle<Math.PI/9000&&(pose['Lip Part']||0)<.1&&(pose['Teeth Show']||0)<.05&&(pose['F V']||0)<.05
-  const mute=pose.speechMix||0
   for(const part of parts){
    const {base,pos,targets,weights,moving,normal,baseNormal}=part
    part.hidden=view.teeth?!part.isTooth:part.isTooth&&sealed
    if(part.hidden)continue
    pos.set(base)
+   if(part.lid){
+    // Rolling the lid down reveals skin above the lash bed.
+    const dst=part.lid
+    dst.fill(0)
+    for(const [name,ids,rgba] of part.closed){
+     let f=pose[name]||0
+     if(name==='Pose Wink')f*=1-(pose['Blink L']||0)
+     if(!f)continue
+     for(let j=0;j<ids.length;j++){
+      const i=4*ids[j],a=f*rgba[4*j+3]/255
+      for(let c=0;c<3;c++)dst[i+c]+=a*rgba[4*j+c]/255
+      dst[i+3]+=a
+     }
+    }
+   }
    // Keep expression shading attached to the same vertices as the moving skin.
    // A speaking mouth replaces only the lower part of an emotional pose.
    if(part.layers.length){
@@ -75,28 +107,19 @@ export async function loadRig(canvas){
     for(const [name,ids,delta] of part.layers){
      if(view.teeth)break // Show the arches without shadows cast by the lips.
      const f=pose[name]||0
-     if(!f)continue
-     const weight=faceMask(name)?mute:0
+     if(!f&&!pose.eyeSpeech?.[name])continue
      for(let j=0;j<ids.length;j++){
-      const i=3*ids[j],y=base[i+1]
-      const gain=f*(1-weight*Math.max(0,Math.min(1,(.398-y)/.03)))/255
+      const i=3*ids[j]
+      const gain=influence(name,f,pose,base,i)/255
       for(let c=0;c<3;c++)color[i+c]+=baseColor[i+c]*gain*delta[3*j+c]
      }
     }
    }
    for(let [name,id,d] of targets){
-    const f=pose[name]||0;if(!f)continue
-    const face=faceMask(name)
+    const f=pose[name]||0
+    if(!f&&!pose.eyeSpeech?.[name])continue
     for(let j=0;j<id.length;j++){
-     let a=id[j]*3,b=j*3,weight=f
-     if(face){
-      // Give speech control of the mouth while retaining the brows and cheek lift.
-      const y=base[a+1]
-      const mouth=Math.max(0,Math.min(1,(.398-y)/.03))
-      weight*=1-mute*mouth
-      const blink=pose[base[a]<0?'Blink R':'Blink L']||0
-      if(blink)weight*=1-blink*Math.min(1,Math.max(0,(.477-y)/.022),Math.max(0,(y-.397)/.019))
-     }
+     const a=id[j]*3,b=j*3,weight=influence(name,f,pose,base,a)
      pos[a]+=d[b]*weight;pos[a+1]+=d[b+1]*weight;pos[a+2]+=d[b+2]*weight
     }
    }
@@ -133,6 +156,7 @@ function graphics(g,parts){
  }
  shader(g.VERTEX_SHADER,`#version 300 es
  precision highp float;
+ in vec4 lid;out vec4 patchColor;
  in vec3 vertex,normal,color;in vec2 uv;in vec4 weights;
  out vec3 N,C;out vec2 U;
  uniform mat3 orbit,head;uniform vec2 zoom;uniform float breath;
@@ -142,12 +166,12 @@ function graphics(g,parts){
   vec3 p=mix(vertex,head*(vertex-pivot)+pivot,w);
   p.y+=breath*(.004-.002*w);
   p=orbit*(p-vec3(0.,.39,0.));
-  N=orbit*mix(normal,head*normal,w);U=uv;C=color;
+  patchColor=lid;N=orbit*mix(normal,head*normal,w);U=uv;C=color;
   gl_Position=vec4(p.xy*zoom*1.57/(1.57-p.z),-p.z*2.,1.);
  }`)
  shader(g.FRAGMENT_SHADER,`#version 300 es
  precision highp float;
- in vec3 N,C; in vec2 U;out vec4 pixel;
+ in vec4 patchColor;in vec3 N,C; in vec2 U;out vec4 pixel;
  uniform sampler2D portrait;uniform bool painted,body,wire,isolate;uniform float light;
  void main(){
   if(wire){pixel=vec4(.25,.14,.2,.46);return;}
@@ -169,7 +193,9 @@ function graphics(g,parts){
    shade=tone*(.71+.29*C);
   }
   vec3 tex=texture(portrait,U).rgb;
-  pixel=vec4(shade*(painted?tex:vec3(1.)),1.);
+  vec3 rgb=shade*(painted?tex:vec3(1.));
+  if(body&&patchColor.a>0.)rgb=rgb*(1.-patchColor.a)+patchColor.rgb*shade/max(C,vec3(.01));
+  pixel=vec4(rgb,1.);
  }`)
  g.linkProgram(program);if(!g.getProgramParameter(program,g.LINK_STATUS))throw Error(g.getProgramInfoLog(program))
  g.useProgram(program)
@@ -185,6 +211,11 @@ function graphics(g,parts){
    if(name==='normal')p.nbo=b
    if(name==='color')p.cbo=b
   }
+  const lidLoc=g.getAttribLocation(program,'lid')
+  if(p.lid){
+   p.lidBuffer=buf(g.ARRAY_BUFFER,p.lid)
+   g.enableVertexAttribArray(lidLoc);g.vertexAttribPointer(lidLoc,4,g.FLOAT,false,0,0)
+  }else g.vertexAttrib4f(lidLoc,0,0,0,0)
   if(p.skin){
    const edge=new Uint32Array(p.indices.length*2)
    for(let i=0;i<p.indices.length;i+=3){
@@ -209,6 +240,7 @@ function graphics(g,parts){
   for(const p of parts){
    if(p.hidden)continue
    g.bindVertexArray(p.vao)
+   if(p.lid){g.bindBuffer(g.ARRAY_BUFFER,p.lidBuffer);g.bufferSubData(g.ARRAY_BUFFER,0,p.lid)}
    if(p.layers.length){g.bindBuffer(g.ARRAY_BUFFER,p.cbo);g.bufferSubData(g.ARRAY_BUFFER,0,p.color)}
    if(p.moving.length){g.bindBuffer(g.ARRAY_BUFFER,p.nbo);g.bufferSubData(g.ARRAY_BUFFER,0,p.normal)}
    g.bindBuffer(g.ARRAY_BUFFER,p.xyz);g.bufferSubData(g.ARRAY_BUFFER,0,p.pos)
@@ -248,7 +280,7 @@ function software(canvas,parts){
     const d=X*r[2]+Y*r[5]+Z*r[8],b=1.57/(1.57-d)
     q[j]=w*.5*(1+(X*r[0]+Y*r[3]+Z*r[6])*b*zoom[0]);q[j+1]=h*.5*(1-(X*r[1]+Y*r[4]+Z*r[7])*b*zoom[1]);q[j+2]=d
     if(!p.skin&&!isolate){
-     if(p.isTooth){s[j]=color[j];s[j+1]=color[j+1];s[j+2]=color[j+2]}
+     if(p.layers.length){s[j]=color[j];s[j+1]=color[j+1];s[j+2]=color[j+2]}
      continue
     }
     const nx=n[j],ny=n[j+1],nz=n[j+2]
@@ -273,6 +305,13 @@ function software(canvas,parts){
      depth[j]=d
      let pix=tex?4*(((uv[2*A]*L+uv[2*B]*u+uv[2*C]*v)*2048|0)+2048*((uv[2*A+1]*L+uv[2*B+1]*u+uv[2*C+1]*v)*2048|0)):0
      for(let n=0;n<3;n++)out[4*j+n]=(tex?tex[pix+n]:255)*(L*s[a+n]+u*s[b+n]+v*s[c+n])*(wire&&p.skin&&Math.min(u,v,L)<.065?.52:1)
+     if(p.lid){
+      const alpha=L*p.lid[4*A+3]+u*p.lid[4*B+3]+v*p.lid[4*C+3]
+      if(alpha>0)for(let n=0;n<3;n++){
+       const rgb=L*p.lid[4*A+n]+u*p.lid[4*B+n]+v*p.lid[4*C+n]
+       out[4*j+n]=out[4*j+n]*(1-alpha)+255*rgb
+      }
+     }
      out[4*j+3]=255
     }
    }

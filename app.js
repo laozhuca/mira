@@ -226,17 +226,20 @@ $('reset').onclick=()=>{manual={};sync()};$('motion').onchange=()=>dirty=true
 // Use a fixed camera and a still pose for direct comparison links.
 const params=new URLSearchParams(globalThis.location?.search)
 const profile=params.get('profile')
-const requested=profile||params.get('voice')
+const eyes=params.get('eyes')
+const requested=profile||eyes||params.get('voice')
 const speechPose=['Ah','Oh','Ee','FV'].includes(requested)
-if(speechPose||profile==='Grin'||profile==='Laugh'){
+const eyeStudy=eyes&&['Smile','Grin','Wink','Laugh','Surprise','Pout','Ah','Oh','Ee','FV'].includes(requested)
+if(speechPose||eyeStudy||profile==='Grin'||profile==='Laugh'){
  if(speechPose)tab(false,true)
  select(requested==='FV'?'F V':requested)
  current=basePose()
  if(profile)view.yaw=-Math.PI/2
- setZoom(profile?1.5:1.75)
+ setZoom(profile?1.5:eyeStudy?2.25:1.75)
  $('motion').checked=false
 }
 let speechMix=0
+const eyeSpeech={}
 let start=performance.now(),nextBlink=3.8,lastMotion=-1
 function animate(ms){
  requestAnimationFrame(animate)
@@ -274,6 +277,19 @@ function animate(ms){
  if(Math.abs(speechMix-targetMix)>.001)dirty=true
  else speechMix=targetMix
  pose.speechMix=speechMix
+ // Slow changes around the eyes during playback. Retain any selected
+ // expression while the lips follow consonants and vowels at full speed.
+ if(speechMix){
+  let held=0
+  for(const k of poseKeys)if(!speechKeys.includes(k))held+=pose[k]
+  for(const k of speechKeys){
+   const target=pose[k]*Math.max(0,1-held)
+   eyeSpeech[k]=target+((eyeSpeech[k]||0)-target)*Math.exp(-dt*7)
+  }
+  pose.eyeSpeech=eyeSpeech
+ }else{
+  for(const k of speechKeys)eyeSpeech[k]=pose[k]
+ }
  if(idle){
   pose.breath=.78*Math.sin(t*1.97)
   pose.turn=.042*Math.sin(t*1.5)+(moving?.068*Math.sin(3*sound.currentTime):0)

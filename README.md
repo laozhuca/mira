@@ -4,6 +4,16 @@
 
 Mira has six fitted expressions and four fitted speech poses. Try **Grin** and **Laugh** to compare the cheeks, lips and jaw. Select **Neutral** to rest the face. **Intensity** blends any preset, and **Fine-tune** lets you mix individual controls. **Teeth** isolates the two dental arches.
 
+### Eye close-ups
+
+Open a link below to inspect a pose at 225% with idle motion off. In **Fine-tune**, use **Blink L** or **Blink R** to close either eye, or move the **Gaze** sliders. Left and right are Mira's own sides. Speech playback holds a selected expression around the eyes and smooths the eye movements of consecutive sounds.
+
+[Smile](mira-3d-studio.html?eyes=Smile) · [Grin](mira-3d-studio.html?eyes=Grin) · [Laugh](mira-3d-studio.html?eyes=Laugh) · [Wink](mira-3d-studio.html?eyes=Wink) · [Surprise](mira-3d-studio.html?eyes=Surprise) · [Pout](mira-3d-studio.html?eyes=Pout)
+
+[Ah](mira-3d-studio.html?eyes=Ah) · [Oh](mira-3d-studio.html?eyes=Oh) · [Ee](mira-3d-studio.html?eyes=Ee) · [F/V](mira-3d-studio.html?eyes=FV)
+
+### Mouth and jaw
+
 Open [Grin in profile](mira-3d-studio.html?profile=Grin) or [Laugh in profile](mira-3d-studio.html?profile=Laugh) to inspect the lips and teeth at 150% zoom with idle motion off. Switch poses to keep the same camera angle. Use the center control to return to the front.
 
 Inspect [Ah](mira-3d-studio.html?voice=Ah), [Oh](mira-3d-studio.html?voice=Oh), [Ee](mira-3d-studio.html?voice=Ee) or [F/V](mira-3d-studio.html?voice=FV) up close. To compare lip projection, start in [profile](mira-3d-studio.html?profile=Ah) and switch between the four visemes. Ah opens the jaw by 7.5°. Oh rounds the lips and keeps the teeth covered. Ee exposes both rows. F/V tucks the lower lip against the upper front teeth.
@@ -16,13 +26,17 @@ The built-in lines use timed phonemes. Locally selected audio stays in the brows
 |---|---|
 | Smile, Grin, Wink, Laugh, Surprise, Pout | Ah, Ee, Oh, F V |
 
-The ten fitted poses each have a named morph and a matching animation clip in the GLB. The first animation is a combined performance. The next ten animate individual poses from rest to full strength and back. Play an individual clip to apply the jaw rotation with the shape. For programmatic use, apply the same weights to all matching morphs, including the mouth lining and tongue.
+The ten fitted poses each have a named morph and a matching animation clip in the GLB. The first animation is a combined performance. The next ten animate individual poses from rest to full strength and back. Play an individual clip to apply the jaw rotation with the shape. For programmatic use, apply the same weights to all matching morphs, including the eyes, catchlights, lashes, mouth lining and tongue.
 
 The jaw is a local X rotation on Mandible. The upper teeth follow Head. [Mira-Visemes.json](Mira-Visemes.json) gives angles in degrees and weights from 0 to 1. The studio's [presets](poses.json) and voice samples store Jaw Open as a fraction of the 12° range. Lip Part is 1 minus Lips Meet. The fitted poses include their lip movement.
 
 ## Expression detail
 
-The upper and lower eyelids have separate contours. The laugh also raises the cheeks, widens the nostrils and opens the jaw by 6.2°. The dental arches are fitted once at rest and remain rigid during playback.
+Each eyelid has a fitted contour with 11 landmarks. The eye surfaces, highlights and two lash meshes move with the head's named morphs. The studio and Blender rig fade the lid displacement during a blink so the blink can fully close over a pose. When using the raw GLB in another engine, implement the same blend for simultaneous blinks and expressions. See `influence` in [rig.js](rig.js).
+
+The head's optional `extras.lidColor` stores vertex indices and unpremultiplied sRGB RGBA bytes for the skin revealed by Wink and Blink. These use the same buffer view convention as the tint layers below.
+
+The laugh also raises the cheeks, widens the nostrils and opens the jaw by 6.2°. The dental arches are fitted once at rest and remain rigid during playback.
 
 The studio and companion Blender file fade in shading along the cheek folds, eyelids and lips, with speech-dependent shadows on the teeth and tongue. The GLB stores these optional layers on the corresponding meshes under `extras.poseTint`. Each pose maps to two buffer view indices. The first contains little-endian unsigned 32-bit vertex indices. The second contains signed 8-bit RGB offsets for those vertices. Divide by 255, multiply by the pose weight and add to a unit RGB multiplier on the base vertex color in display space. Standard glTF viewers play the geometry and jaw clips without this shading.
 
