@@ -1,0 +1,249 @@
+// Compact reader for the bundled GLB. Retains sparse blend shape deltas.
+export async function loadRig(canvas){
+ const file=await fetch('Mira-3D.glb').then(r=>r.arrayBuffer())
+ const size=new DataView(file).getUint32(12,true)
+ const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(file,20,size)))
+ const bytes=(id,T)=>{const v=doc.bufferViews[id];return new T(file,28+size+v.byteOffset,v.byteLength/T.BYTES_PER_ELEMENT)}
+ const access=id=>{const a=doc.accessors[id];return bytes(a.bufferView,a.componentType===5126?Float32Array:Uint32Array)}
+ const images=await Promise.all(doc.images.map(async def=>{
+  const url=URL.createObjectURL(new Blob([bytes(def.bufferView,Uint8Array)],{type:def.mimeType}))
+  const img=new Image();img.src=url;await img.decode();URL.revokeObjectURL(url);return img
+ }))
+ const parts=doc.meshes.map((m,i)=>{
+  const p=m.primitives[0],a=p.attributes,targets=[]
+  for(const [index,t] of (p.targets||[]).entries()){
+   const s=doc.accessors[t.POSITION].sparse
+   targets.push([m.extras.targetNames[index],bytes(s.indices.bufferView,Uint32Array),bytes(s.values.bufferView,Float32Array)])
+  }
+  const base=access(a.POSITION),color=access(a.COLOR_0).map(v=>v**(1/2.2))
+  const weights=access(a.WEIGHTS_0),moving=[]
+  for(let j=0;j<weights.length;j+=4)if(weights[j+3]>0)moving.push(j/4)
+  const isTooth=m.name.endsWith('teeth')
+  return {moving,isTooth,baseNormal:access(a.NORMAL).slice(),base,pos:base.slice(),indices:access(p.indices),uv:access(a.TEXCOORD_0),normal:access(a.NORMAL),weights:access(a.WEIGHTS_0),targets,color,skin:i===0,tex:images[doc.materials[p.material].pbrMetallicRoughness.baseColorTexture?.index]}
+ })
+ const names=[...new Set(['Jaw Open','Lip Part','Pucker','Stretch',...parts.flatMap(p=>p.targets.map(x=>x[0]))])]
+ const jawIndex=doc.nodes.findIndex(n=>n.name==='Mandible')
+ const inverseBind=access(doc.skins[0].inverseBindMatrices),o=16*doc.skins[0].joints.indexOf(jawIndex)
+ const hy=-inverseBind[o+13],hz=-inverseBind[o+14]
+
+ // Decode the named shape weights and bone rotations from the GLB action.
+ const action=doc.animations[0],tracks=action.channels.map(ch=>{
+  const sampler=action.samplers[ch.sampler],node=doc.nodes[ch.target.node]
+  return {mandible:ch.target.node===jawIndex,values:access(sampler.output),weights:ch.target.path==='weights'?doc.meshes[node.mesh].extras.targetNames:null}
+ })
+ const timeline=access(action.samplers[0].input),duration=timeline[timeline.length-1]
+ function reel(t){
+  const f=Math.min(t/duration,1)*(timeline.length-1),a=Math.floor(f),b=Math.ceil(f),u=f-a,pose={}
+  let q=[0,0,0,1]
+  for(let {values:v,weights:k,mandible} of tracks){
+   let l=k?k.length:4
+   if(k){for(let j=0;j<l;j++)pose[k[j]]=v[a*l+j]*(1-u)+v[b*l+j]*u}
+   else{
+    const [X,Y,Z,W]=q,[x,y,z,w]=[0,1,2,3].map(j=>v[a*4+j]*(1-u)+v[b*4+j]*u)
+    if(mandible){pose['Jaw Open']=2*Math.atan2(x,w)/(Math.PI/15);continue}
+    q=[W*x+X*w+Y*z-Z*y,W*y+Y*w+Z*x-X*z,W*z+Z*w+X*y-Y*x,W*w-X*x-Y*y-Z*z]
+   }
+  }
+  const [x,y,z,w]=q
+  pose.headMatrix=new Float32Array([1-2*y*y-2*z*z,2*x*y+2*w*z,2*x*z-2*w*y,2*x*y-2*w*z,1-2*x*x-2*z*z,2*y*z+2*w*x,2*x*z+2*w*y,2*y*z-2*w*x,1-2*x*x-2*y*y])
+  return pose
+ }
+ const view={zoom:1,yaw:0,tilt:0,wire:false,spin:false,light:0}
+ const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:false})
+ const paint=gl?graphics(gl,parts):software(canvas,parts)
+ function render(pose){
+  let w=canvas.clientWidth,h=canvas.clientHeight
+  if(!w||!h)return
+  let scale=Math.min(devicePixelRatio,gl?2:1,(gl?1950:720)/Math.max(w,h))
+  if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(h*scale)){canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)}
+  const angle=(pose['Jaw Open']||0)*Math.PI/15
+  const sealed=angle<Math.PI/360&&(pose['Lip Part']||0)<.1&&(pose['Teeth Show']||0)<.05&&(pose['F V']||0)<.05
+  for(const part of parts){
+   const {base,pos,targets,weights,moving,normal,baseNormal}=part
+   part.hidden=view.teeth?!part.isTooth:part.isTooth&&sealed
+   if(part.hidden)continue
+   pos.set(base)
+   for(let [name,id,d] of targets){
+    const f=pose[name]||0;if(!f)continue
+    for(let j=0;j<id.length;j++){
+     let a=id[j]*3,b=j*3;pos[a]+=d[b]*f;pos[a+1]+=d[b+1]*f;pos[a+2]+=d[b+2]*f
+    }
+   }
+   // Lip offsets are applied before the local, weighted rotation at the hinge.
+   for(const j of moving){
+    const a=angle*weights[4*j+3],cs=Math.cos(a),sn=Math.sin(a),i=3*j
+    const y=pos[i+1]-hy,z=pos[i+2]-hz
+    pos[i+1]=hy+cs*y-sn*z;pos[i+2]=hz+sn*y+cs*z
+    normal[i+1]=baseNormal[i+1]*cs-baseNormal[i+2]*sn
+    normal[i+2]=baseNormal[i+1]*sn+baseNormal[i+2]*cs
+   }
+   if(view.teeth)for(let j=0;j<pos.length;j+=3){
+    pos[j]=(pos[j]-.0005)*5.7
+    pos[j+1]=(pos[j+1]-.342)*5.7+.39
+    pos[j+2]=(pos[j+2]-.076)*5.7
+   }
+  }
+  const orbit=rotate(view.yaw,view.tilt,0),head=view.teeth?rotate(0,0,0):pose.headMatrix||rotate(pose.turn||0,pose.nod||0,pose.roll||0)
+  let a=canvas.width/canvas.height,s=2*view.zoom/Math.max(.566,.49/a)
+  paint({isolate:view.teeth,orbit,head,zoom:[s/a,s],wire:view.wire&&!view.teeth,breath:view.teeth?0:pose.breath||0,light:view.light})
+ }
+ return {names,render,view,reel,duration}
+}
+function rotate(y,p,r){
+ let a=Math.cos(y),b=Math.sin(y),c=Math.cos(p),d=Math.sin(p),e=Math.cos(r),f=Math.sin(r)
+ return new Float32Array([a*e,c*f+d*b*e,d*f-c*b*e,-a*f,c*e-d*b*f,d*e+c*b*f,b,-d*a,c*a])
+}
+function graphics(g,parts){
+ const program=g.createProgram()
+ function shader(t,src){
+  const s=g.createShader(t);g.shaderSource(s,src);g.compileShader(s)
+  if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s))
+  g.attachShader(program,s)
+ }
+ shader(g.VERTEX_SHADER,`#version 300 es
+ precision highp float;
+ in vec3 vertex,normal,color;in vec2 uv;in vec4 weights;
+ out vec3 N,C;out vec2 U;
+ uniform mat3 orbit,head;uniform vec2 zoom;uniform float breath;
+ void main(){
+  vec3 pivot=vec3(0.,.345,-.009);
+  float w=weights.z+weights.w+.24*weights.y;
+  vec3 p=mix(vertex,head*(vertex-pivot)+pivot,w);
+  p.y+=breath*(.004-.002*w);
+  p=orbit*(p-vec3(0.,.39,0.));
+  N=orbit*mix(normal,head*normal,w);U=uv;C=color;
+  gl_Position=vec4(p.xy*zoom*1.57/(1.57-p.z),-p.z*2.,1.);
+ }`)
+ shader(g.FRAGMENT_SHADER,`#version 300 es
+ precision highp float;
+ in vec3 N,C; in vec2 U;out vec4 pixel;
+ uniform sampler2D portrait;uniform bool painted,body,wire,isolate;uniform float light;
+ void main(){
+  if(wire){pixel=vec4(.25,.14,.2,.46);return;}
+  vec3 shade=C;
+  if(body){
+   vec3 n=normalize(N);
+   float diff=clamp(dot(n,vec3(-.39,.52,.76)),0.,1.);
+   float rim=pow(max(0.,dot(n,vec3(.72,.45,-.49))),2.);
+   float warm=pow(max(0.,dot(n,vec3(-.82,.34,-.31))),3.);
+   float spec=pow(max(0.,dot(n,vec3(-.21,.24,.945))),26.);
+   shade*=.796+.308*diff+.53*rim+.48*warm+.076*spec;
+   shade.r*=.994+.045*diff;shade.b*=1.06-.073*diff;
+   if(light==1.)shade*=vec3(1.06,1.,.95);
+   if(light==2.)shade*=vec3(.94,.97,1.04)+vec3(.14,.14,.36)*rim;
+  }
+  if(isolate){
+   vec3 n=normalize(N);
+   float tone=.71+.36*clamp(dot(n,vec3(-.41,.46,.79)),0.,1.)+.08*pow(clamp(dot(n,vec3(-.23,.31,.92)),0.,1.),20.);
+   shade=tone*(.71+.29*C);
+  }
+  vec3 tex=texture(portrait,U).rgb;
+  pixel=vec4(shade*(painted?tex:vec3(1.)),1.);
+ }`)
+ g.linkProgram(program);if(!g.getProgramParameter(program,g.LINK_STATUS))throw Error(g.getProgramInfoLog(program))
+ g.useProgram(program)
+ const loc=n=>g.getUniformLocation(program,n)
+ const textures=new Map()
+ function buf(t,a){let b=g.createBuffer();g.bindBuffer(t,b);g.bufferData(t,a,g.STATIC_DRAW);return b}
+ for(const p of parts){
+  p.vao=g.createVertexArray();g.bindVertexArray(p.vao)
+  for(let [name,data,n] of [['vertex',p.pos,3],['normal',p.normal,3],['uv',p.uv,2],['color',p.color,3],['weights',p.weights,4]]){
+   const id=g.getAttribLocation(program,name),b=buf(g.ARRAY_BUFFER,data)
+   g.enableVertexAttribArray(id);g.vertexAttribPointer(id,n,g.FLOAT,false,0,0)
+   if(name==='vertex')p.xyz=b
+   if(name==='normal')p.nbo=b
+  }
+  if(p.skin){
+   const edge=new Uint32Array(p.indices.length*2)
+   for(let i=0;i<p.indices.length;i+=3){
+    const a=p.indices[i],b=p.indices[i+1],c=p.indices[i+2]
+    edge.set([a,b,b,c,c,a],i*2)
+   }
+   p.edges=buf(g.ELEMENT_ARRAY_BUFFER,edge)
+  }
+  p.index=buf(g.ELEMENT_ARRAY_BUFFER,p.indices)
+  if(p.tex&&!textures.has(p.tex)){
+   const t=g.createTexture();textures.set(p.tex,t);g.bindTexture(g.TEXTURE_2D,t)
+   g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,p.tex)
+   g.generateMipmap(g.TEXTURE_2D);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR)
+  }
+ }
+ g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL)
+ return ({isolate,orbit,head,zoom,wire,breath,light})=>{
+  g.viewport(0,0,g.canvas.width,g.canvas.height);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
+  g.uniformMatrix3fv(loc('orbit'),false,orbit);g.uniformMatrix3fv(loc('head'),false,head);g.uniform2fv(loc('zoom'),zoom)
+  g.uniform1i(loc('isolate'),+!!isolate);g.uniform1f(loc('breath'),breath);g.uniform1f(loc('light'),light);g.uniform1i(loc('wire'),0)
+  if(wire){g.enable(g.POLYGON_OFFSET_FILL);g.polygonOffset(1,1)}
+  for(const p of parts){
+   if(p.hidden)continue
+   g.bindVertexArray(p.vao)
+   if(p.moving.length){g.bindBuffer(g.ARRAY_BUFFER,p.nbo);g.bufferSubData(g.ARRAY_BUFFER,0,p.normal)}
+   g.bindBuffer(g.ARRAY_BUFFER,p.xyz);g.bufferSubData(g.ARRAY_BUFFER,0,p.pos)
+   g.uniform1i(loc('body'),+p.skin);g.uniform1i(loc('painted'),+!!p.tex)
+   if(p.tex)g.bindTexture(g.TEXTURE_2D,textures.get(p.tex))
+   g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,p.index);g.drawElements(g.TRIANGLES,p.indices.length,g.UNSIGNED_INT,0)
+  }
+  if(wire){
+   g.disable(g.POLYGON_OFFSET_FILL);g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA)
+   const p=parts[0];g.uniform1i(loc('wire'),1);g.bindVertexArray(p.vao);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,p.edges)
+   g.drawElements(g.LINES,p.indices.length*2,g.UNSIGNED_INT,0);g.disable(g.BLEND)
+  }
+ }
+}
+// Depth-buffered fallback for devices without WebGL 2.
+function software(canvas,parts){
+ const ctx=canvas.getContext('2d'),maps=new Map()
+ for(const p of parts){
+  if(p.tex&&!maps.has(p.tex)){
+   let el=document.createElement('canvas');el.width=el.height=2048
+   let c=el.getContext('2d');c.drawImage(p.tex,0,0)
+   maps.set(p.tex,c.getImageData(0,0,2048,2048).data)
+  }
+  p.project=p.pos.slice();p.shade=p.color.slice()
+ }
+ let image,depth
+ return ({isolate,orbit:r,head:m,zoom,wire,breath,light})=>{
+  const w=canvas.width,h=canvas.height
+  if(!image||w!==image.width||h!==image.height){image=ctx.createImageData(w,h);depth=new Float32Array(w*h)}
+  depth.fill(-10);const out=image.data;out.fill(0)
+  for(const p of parts){
+   if(p.hidden)continue
+   const {project:q,shade:s,pos,normal:n,color,uv,indices:f,weights}=p,tex=maps.get(p.tex)
+   for(let j=0,k=0;j<pos.length;j+=3,k+=4){
+    const t=weights[k+2]+weights[k+3]+.24*weights[k+1],x=pos[j],y=pos[j+1]-.345,z=pos[j+2]+.009
+    const X=x+t*(m[0]*x+m[3]*y+m[6]*z-x),Y=y+t*(m[1]*x+m[4]*y+m[7]*z-y)-.045+breath*(.004-.002*t),Z=z+t*(m[2]*x+m[5]*y+m[8]*z-z)-.009
+    const d=X*r[2]+Y*r[5]+Z*r[8],b=1.57/(1.57-d)
+    q[j]=w*.5*(1+(X*r[0]+Y*r[3]+Z*r[6])*b*zoom[0]);q[j+1]=h*.5*(1-(X*r[1]+Y*r[4]+Z*r[7])*b*zoom[1]);q[j+2]=d
+    if(!p.skin&&!isolate){
+     if(p.isTooth){s[j]=color[j];s[j+1]=color[j+1];s[j+2]=color[j+2]}
+     continue
+    }
+    const nx=n[j],ny=n[j+1],nz=n[j+2]
+    const a=r[0]*nx+r[3]*ny+r[6]*nz,c=r[1]*nx+r[4]*ny+r[7]*nz,e=r[2]*nx+r[5]*ny+r[8]*nz
+    if(isolate){
+     const tone=.71+.36*Math.min(1,Math.max(0,-.41*a+.46*c+.79*e))+.08*Math.min(1,Math.max(0,-.23*a+.31*c+.92*e))**20
+     for(let l=j;l<j+3;l++)s[l]=tone*(.71+.29*color[l])
+     continue
+    }
+    const val=.8+.31*Math.max(0,-a*.39+.52*c+.76*e)+.39*Math.max(0,.72*a+.45*c-.49*e)**2+.31*Math.max(0,-.82*a+.34*c-.31*e)**2
+    s[j]=color[j]*val*(light===2?.95:light===1?1.08:1.02);s[j+1]=color[j+1]*val;s[j+2]=color[j+2]*val*(light===1?.96:light===2?1.08:1)
+   }
+   for(let i=0;i<f.length;i+=3){
+    const A=f[i],B=f[i+1],C=f[i+2],a=3*A,b=3*B,c=3*C,x=q[a],y=q[a+1],sx=q[b]-x,sy=q[b+1]-y,tx=q[c]-x,ty=q[c+1]-y,D=sx*ty-sy*tx
+    if(!D)continue
+    const l=Math.max(0,Math.floor(x+Math.min(sx,tx,0))),t=Math.max(0,Math.floor(y+Math.min(sy,ty,0))),end=Math.min(h,y+Math.max(sy,ty,0)),right=Math.min(w,x+Math.max(sx,tx,0))
+    for(let Y=t;Y<end;Y++)for(let X=l;X<right;X++){
+     let u=((X+.5-x)*ty-(Y+.5-y)*tx)/D,v=((Y+.5-y)*sx-(X+.5-x)*sy)/D,L=1-u-v
+     if(Math.min(u,v,L)<-.00001)continue
+     const j=Y*w+X,d=L*q[a+2]+u*q[b+2]+v*q[c+2]
+     if(d<depth[j])continue
+     depth[j]=d
+     let pix=tex?4*(((uv[2*A]*L+uv[2*B]*u+uv[2*C]*v)*2048|0)+2048*((uv[2*A+1]*L+uv[2*B+1]*u+uv[2*C+1]*v)*2048|0)):0
+     for(let n=0;n<3;n++)out[4*j+n]=(tex?tex[pix+n]:255)*(L*s[a+n]+u*s[b+n]+v*s[c+n])*(wire&&p.skin&&Math.min(u,v,L)<.065?.52:1)
+     out[4*j+3]=255
+    }
+   }
+  }
+  ctx.putImageData(image,0,0)
+ }
+}

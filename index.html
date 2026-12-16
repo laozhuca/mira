@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mira — 3D Facial Studio</title>
+<meta name="description" content="Pose Mira’s Blender facial rig, try a voice line or bring your own audio.">
+<link rel="icon" href="cat.svg"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+<div class="brand"><img src="cat.svg" alt="">Mira</div><span class="subtitle">3D Facial Studio</span>
+<button id="help" aria-label="Guide"><i data-icon="help"></i><span>Guide</span></button>
+<a class="download" href="Mira-3D.glb" download><i data-icon="download"></i>Download GLB</a>
+</div></header>
+<main class="wrap">
+<section class="stage" aria-label="Live character" id="stage">
+<canvas id="model" tabindex="0" aria-label="Mira, an animated portrait with silver hair and cat ears"></canvas>
+<div class="live"><b></b><span>Jaw <output id="degrees">0.0°</output></span></div>
+<div class="view"><button id="teeth" aria-pressed="false" data-title="Isolate teeth">Teeth</button><button data-title="Change studio lighting" id="light"><i data-icon="light"></i></button><button data-title="Wireframe" id="wire" aria-pressed="false"><i data-icon="wire"></i></button><button data-title="Expand view" id="full"><i data-icon="expand"></i></button></div>
+<div class="hint" id="hint">Drag to rotate</div>
+<div class="dock"><button id="reel" disabled><i data-icon="play"></i>Play reel</button><div class="zoom"><button id="spin" data-title="Auto rotate" aria-pressed="false"><i data-icon="orbit"></i></button><span></span>
+<button id="minus" data-title="Zoom out"><i data-icon="minus"></i></button><output id="level">100%</output><button id="plus" data-title="Zoom in"><i data-icon="plus"></i></button><span></span>
+<button id="center" data-title="Reset view"><i data-icon="reset"></i></button>
+</div></div>
+</section>
+<section class="panel" aria-label="Rig controls">
+<nav><button aria-pressed="true" id="presets">Expressions</button><button aria-pressed="false" id="speech">Visemes</button><button id="tune" aria-pressed="false">Fine-tune</button></nav>
+<div id="express">
+<div id="tiles"></div>
+<label class="row" for="power">Intensity<output id="amount">100%</output></label>
+<input id="power" aria-label="Expression intensity" type="range" min="0" max="100" value="100">
+</div>
+<div id="custom" hidden>
+<div class="row"><label class="idle">Idle motion<input type="checkbox" id="motion" checked></label><button id="reset"><i data-icon="reset"></i>Reset</button></div>
+<div id="sliders"></div>
+</div>
+<section class="audio">
+<div class="row"><h2><i data-icon="voice"></i>Lip sync</h2>
+<button id="upload"><i data-icon="upload"></i>Upload audio</button><input id="file" type="file" hidden accept="audio/*"></div>
+<div class="select"><select aria-label="Voice sample" id="line"></select><i data-icon="chevron"></i></div>
+<div class="player"><button id="play" data-title="Play voice" disabled><i data-icon="play"></i></button><button id="stop" data-title="Stop and reset speech"><i data-icon="stop"></i></button>
+<div id="wave" tabindex="0" role="slider" aria-label="Audio position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+<span class="time"><strong id="now">0:00</strong> / <span id="end">0:03</span></span></div>
+<audio id="sound" preload="auto"></audio><p role="status" hidden id="error"></p>
+</section>
+</section>
+</main>
+<dialog id="guide"><div class="row"><h2>Studio guide</h2><button id="close" data-title="Close guide"><i data-icon="close"></i></button></div>
+<h3>Pose Mira</h3><p>Pick an expression or a speech shape under Visemes. Use Intensity to blend the pose with Neutral. Open Fine-tune to adjust individual controls or turn off idle motion.</p>
+<h3>Try a voice</h3><p>Choose a line and press play. The three samples use timed speech sounds. Your own audio stays in this tab and drives jaw and lip motion from loudness and frequency. Click the waveform to seek. Stop playback to pose the lips manually.</p>
+<h3>Check the jaw</h3><p>Tap Teeth to isolate the two rows. Play the reel or move Jaw Open in Fine-tune from 0° to 12°. The top teeth stay with the skull while the bottom teeth follow the hinge. Lips Meet controls the seal separately.</p><h3>Inspect the rig</h3><p>Drag or use the arrow keys to rotate the 3D model. Use the orbit button to spin it, the sun for lighting and the mesh for wireframe. Reset restores the camera.</p>
+<h3>Use the 3D files</h3><p>Download GLB saves the animated model loaded here. The companion Blender project includes a control rig. Select Mira at frame 306 and open Object Properties › Custom Properties.</p>
+</dialog>
+<script src="app.js" type="module"></script>
+</body></html>
