@@ -239,7 +239,6 @@ if(speechPose||eyeStudy||profile==='Grin'||profile==='Laugh'){
  $('motion').checked=false
 }
 let speechMix=0
-const eyeSpeech={}
 let start=performance.now(),nextBlink=3.8,lastMotion=-1
 function animate(ms){
  requestAnimationFrame(animate)
@@ -263,7 +262,6 @@ function animate(ms){
  if(moving){
   const c=clip.curves[Math.min(clip.curves.length-1,Math.floor(sound.currentTime*60))]||{}
   for(const n of [...speechKeys,'Jaw Open','Lip Part','Pucker','Teeth Show','Lip Press','Stretch','F V','Frown','Tongue Up','Smile L','Smile R'])goal[n]=goal[n]*(n.startsWith('Smile')?.42:0)+(c[n]||0)
-  for(const n of ['Brow R','Brow L'])goal[n]=Math.min(1,goal[n]+.12+.12*Math.sin(sound.currentTime*8))
   progress()
  }
  for(const n of names){
@@ -277,19 +275,6 @@ function animate(ms){
  if(Math.abs(speechMix-targetMix)>.001)dirty=true
  else speechMix=targetMix
  pose.speechMix=speechMix
- // Slow changes around the eyes during playback. Retain any selected
- // expression while the lips follow consonants and vowels at full speed.
- if(speechMix){
-  let held=0
-  for(const k of poseKeys)if(!speechKeys.includes(k))held+=pose[k]
-  for(const k of speechKeys){
-   const target=pose[k]*Math.max(0,1-held)
-   eyeSpeech[k]=target+((eyeSpeech[k]||0)-target)*Math.exp(-dt*7)
-  }
-  pose.eyeSpeech=eyeSpeech
- }else{
-  for(const k of speechKeys)eyeSpeech[k]=pose[k]
- }
  if(idle){
   pose.breath=.78*Math.sin(t*1.97)
   pose.turn=.042*Math.sin(t*1.5)+(moving?.068*Math.sin(3*sound.currentTime):0)

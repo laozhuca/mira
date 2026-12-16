@@ -59,11 +59,9 @@ export async function loadRig(canvas){
  // All positions are in rest space, with positive Y pointing up.
  function influence(name,amount,pose,base,i){
   const y=base[i+1]
-  if(faceMask(name))amount*=1-(pose.speechMix||0)*unit((.398-y)/.03)
-  else if(pose.eyeSpeech && name in pose.eyeSpeech){
-   amount+=(pose.eyeSpeech[name]-amount)*pose.speechMix*unit((y-.385)/.014)
-  }
-  if(name.startsWith('Pose ')||name==='Eyes Wide'||name==='Squint'){
+  const expression=faceMask(name)
+  if(expression)amount*=1-(pose.speechMix||0)*unit((.398-y)/.03)
+  if(expression||name==='Eyes Wide'||name==='Squint'){
    const blink=pose[base[i]<0?'Blink R':'Blink L']||0
    if(blink)amount*=1-blink*unit(Math.min((.477-y)/.022,(y-.397)/.015))
   }
@@ -107,7 +105,7 @@ export async function loadRig(canvas){
     for(const [name,ids,delta] of part.layers){
      if(view.teeth)break // Show the arches without shadows cast by the lips.
      const f=pose[name]||0
-     if(!f&&!pose.eyeSpeech?.[name])continue
+     if(!f)continue
      for(let j=0;j<ids.length;j++){
       const i=3*ids[j]
       const gain=influence(name,f,pose,base,i)/255
@@ -117,7 +115,7 @@ export async function loadRig(canvas){
    }
    for(let [name,id,d] of targets){
     const f=pose[name]||0
-    if(!f&&!pose.eyeSpeech?.[name])continue
+    if(!f)continue
     for(let j=0;j<id.length;j++){
      const a=id[j]*3,b=j*3,weight=influence(name,f,pose,base,a)
      pos[a]+=d[b]*weight;pos[a+1]+=d[b+1]*weight;pos[a+2]+=d[b+2]*weight
