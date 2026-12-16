@@ -223,6 +223,15 @@ function tab(v,speech=false){
 }
 $('speech').onclick=()=>tab(false,true);$('tune').onclick=()=>tab(true,visemes);$('presets').onclick=()=>tab(false)
 $('reset').onclick=()=>{manual={};sync()};$('motion').onchange=()=>dirty=true
+// Open a stable side view for checking the bite. Ordinary visits keep the default camera.
+const profile=new URLSearchParams(globalThis.location?.search).get('profile')
+if(profile==='Grin'||profile==='Laugh'){
+ select(profile)
+ current=basePose()
+ view.yaw=-Math.PI/2
+ setZoom(1.5)
+ $('motion').checked=false
+}
 let speechMix=0
 let start=performance.now(),nextBlink=3.8,lastMotion=-1
 function animate(ms){

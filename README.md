@@ -4,6 +4,8 @@
 
 Mira has six fitted expressions and four fitted speech poses. Try **Grin** and **Laugh** to compare the cheeks, lips and jaw. Select **Neutral** to rest the face. **Intensity** blends any preset, and **Fine-tune** lets you mix individual controls. **Teeth** isolates the two dental arches.
 
+Open [Grin in profile](mira-3d-studio.html?profile=Grin) or [Laugh in profile](mira-3d-studio.html?profile=Laugh) to inspect the lips and teeth at 150% zoom with idle motion off. Switch poses to keep the same camera angle. Use the center control to return to the front.
+
 The built-in lines use timed phonemes. Locally selected audio stays in the browser. Its mouth shapes are estimated from sound energy and frequency. Playing a voice gives speech control of the mouth while preserving the expression around the eyes.
 
 ## Rig
