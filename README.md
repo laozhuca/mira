@@ -18,7 +18,7 @@ The jaw is a local X rotation on Mandible. The upper teeth follow Head. [Mira-Vi
 
 ## Expression detail
 
-The upper and lower eyelids have separate contours. The laugh also raises the cheeks, widens the nostrils and opens the jaw by 6.2°. The dental arches use broader incisors and a curved row of premolars and molars. Each row has 14 individually modeled crowns and stays rigid during playback. The `crownRanges` list in each dental mesh’s glTF extras gives the vertex ranges for the gums and individual crowns. Use **Teeth** to inspect the arches, or compare **Grin** and **Laugh** at full intensity.
+The upper and lower eyelids have separate contours. The laugh also raises the cheeks, widens the nostrils and opens the jaw by 6.2°. The dental arches are fitted once at rest and remain rigid during playback.
 
 The studio and companion Blender file fade in shading along the cheek folds, eyelids and lips. The GLB stores these optional layers on the head mesh under `extras.poseTint`. Each pose maps to two buffer view indices. The first contains little-endian unsigned 32-bit vertex indices. The second contains signed 8-bit RGB offsets for those vertices. Divide by 255, multiply by the pose weight and add to a unit RGB multiplier on the base vertex color in display space. Standard glTF viewers play the geometry and jaw clips without this shading.
 

@@ -165,7 +165,7 @@ function graphics(g,parts){
   if(isolate){
    vec3 n=normalize(N);
    float tone=.71+.36*clamp(dot(n,vec3(-.41,.46,.79)),0.,1.)+.08*pow(clamp(dot(n,vec3(-.23,.31,.92)),0.,1.),20.);
-   shade=tone*(.11+.89*C);
+   shade=tone*(.71+.29*C);
   }
   vec3 tex=texture(portrait,U).rgb;
   pixel=vec4(shade*(painted?tex:vec3(1.)),1.);
@@ -254,7 +254,7 @@ function software(canvas,parts){
     const a=r[0]*nx+r[3]*ny+r[6]*nz,c=r[1]*nx+r[4]*ny+r[7]*nz,e=r[2]*nx+r[5]*ny+r[8]*nz
     if(isolate){
      const tone=.71+.36*Math.min(1,Math.max(0,-.41*a+.46*c+.79*e))+.08*Math.min(1,Math.max(0,-.23*a+.31*c+.92*e))**20
-     for(let l=j;l<j+3;l++)s[l]=tone*(.11+.89*color[l])
+     for(let l=j;l<j+3;l++)s[l]=tone*(.71+.29*color[l])
      continue
     }
     const val=.8+.31*Math.max(0,-a*.39+.52*c+.76*e)+.39*Math.max(0,.72*a+.45*c-.49*e)**2+.31*Math.max(0,-.82*a+.34*c-.31*e)**2
