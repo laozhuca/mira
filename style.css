@@ -135,3 +135,33 @@ nav button:hover{color:var(--active)}
 .eyeMotion label{white-space:nowrap}
 .eyeMotion input{min-width:0;flex:1}
 .eyeMotion output{text-align:right;min-width:4ch}
+
+
+.stage{container-type:inline-size}
+.takes,#timeline{display:flex;align-items:center}
+.takes{gap:8px}
+#startSmile,#reel{height:48px;gap:7px;box-shadow:0 2px 12px #31201a1c;border-radius:16px;font-size:.92rem;padding:0 16px}
+#startSmile,#toggleSmile{background:var(--red);color:white;font-weight:600}
+#startSmile:hover,#toggleSmile:hover{background:#d85740}
+#startSmile svg,#startSmile i,#toggleSmile svg{width:16px;height:16px}
+#reel{background:#fffffff0;color:var(--ink);font-weight:500}
+#reel:hover,#exitSmile:hover{background:#fff5f1;color:var(--active)}
+#timeline{height:48px;gap:10px;background:#fffffff2;backdrop-filter:blur(16px);border-radius:16px;padding:5px 7px;box-shadow:0 2px 12px #31201a12}
+#timeline label{font-size:.9rem;font-weight:600;letter-spacing:-.2px}
+#toggleSmile{width:35px;height:35px;border-radius:50%;flex:none}
+#exitSmile{width:28px;height:30px;border-radius:10px}
+#exitSmile svg{width:17px;height:17px}
+#frame{width:clamp(102px,18cqw,212px);height:32px;touch-action:none}
+#elapsed{width:5.2ch;color:#534c4a;font-variant-numeric:tabular-nums;font-size:.84rem}
+@container (max-width:640px){
+ .dock{flex-direction:column-reverse;gap:8px;bottom:13px}
+ .hint{bottom:117px}
+ .dock .zoom{padding:2px 5px;border-radius:13px}
+ .dock .zoom button{height:33px;width:34px}
+ #startSmile,#reel{height:38px;border-radius:13px;font-size:.87rem;padding:0 15px}
+ #timeline{height:42px;border-radius:13px;gap:7px}
+ #frame{width:clamp(65px,100cqw - 224px,210px)}
+ #toggleSmile{width:32px;height:32px}
+ #elapsed{font-size:.78rem}
+}
+@container (min-width:641px){.dock{gap:10px}}

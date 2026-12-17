@@ -28,7 +28,7 @@ const sound=$('sound'),wave=$('wave'),line=$('line'),canvas=$('model'),stage=$('
 const error=msg=>{$('error').hidden=!msg;$('error').textContent=msg}
 const rigPromise=loadRig(canvas)
 const [poses,clips]=await Promise.all(['poses','voice'].map(name=>fetch(name+'.json').then(r=>r.json())))
-let reelStart=null,reelVoice=null
+let reelStart=null,reelVoice=null,take=null
 let chosen='Neutral',manual={},custom=false,dirty=true,last=0,current={},drag=null
 const pressed=(el,v)=>el.setAttribute('aria-pressed',v)
 const range=r=>r.style.setProperty('--value',100*(r.value-r.min)/(r.max-r.min)+'%')
@@ -124,11 +124,11 @@ function seek(e){
 }
 wave.onpointerdown=e=>{wave.setPointerCapture(e.pointerId);seek(e)}
 wave.onpointermove=e=>{if(wave.hasPointerCapture(e.pointerId))seek(e)}
-wave.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();sound.currentTime=Math.max(0,sound.currentTime+(e.key==='ArrowRight'?.15:-.15));dirty=true;progress()}}
+wave.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){endReel();e.preventDefault();sound.currentTime=Math.max(0,sound.currentTime+(e.key==='ArrowRight'?.15:-.15));dirty=true;progress()}}
 $('upload').onclick=()=>$('file').click()
 $('file').onchange=async e=>{
  const file=e.target.files[0];if(!file)return
- e.target.value='';sound.pause()
+ endReel();e.target.value='';sound.pause()
  if(file.size>60*1024*1024)return error('Please choose audio smaller than 60 MB.')
  let ctx
  try{
@@ -163,10 +163,67 @@ $('file').onchange=async e=>{
   line.add(new Option(file.name,3));line.value='3';pick()
  }catch{error('Choose a playable audio file with sound, such as an MP3 or WAV.')}finally{ctx?.close()}
 }
-const {render,names:allKeys,view,reel,duration}=await rigPromise.catch(e=>{error('The rig could not load. Refresh in a current browser.');throw e})
+const {render,names:allKeys,view,reel,duration,smile}=await rigPromise.catch(e=>{error('The rig could not load. Refresh in a current browser.');throw e})
 const names=[...new Set(['Jaw Open','Lip Part',...poseKeys,...allKeys])]
 $('play').disabled=false;$('reel').disabled=false
+// The portrait take owns all facial movement, including the eye timing.
+// Pausing holds the sampled 3D pose while orbit and zoom stay available.
+const frame=$('frame'),toggle=$('toggleSmile')
+frame.max=smile.frameCount-1
+$('startSmile').disabled=false
+function showSmileTime(){
+ const i=Math.min(+frame.max,Math.round(take.t*smile.fps))
+ frame.value=i
+ frame.setAttribute('aria-valuetext','Frame '+i+' of '+frame.max)
+ range(frame)
+ $('elapsed').textContent=take.t.toFixed(2)+' s'
+}
+function buttonState(){
+ const done=!take.running&&take.t>=Number(frame.max)/smile.fps
+ toggle.innerHTML=svg(done?'reset':take.running?'pause':'play')
+ label(toggle,done?'Replay smile':take.running?'Pause smile':'Resume smile')
+}
+function startSmile(pausedFrame=null){
+ endReel()
+ stopVoice()
+ if(view.teeth)$('teeth').click()
+ spin(false)
+ pressed($('neutral'),false)
+ for(const b of $('tiles').children)pressed(b,false)
+ $('takes').hidden=true
+ $('timeline').hidden=false
+ $('hint').style.opacity=0
+ take={t:Math.min(+frame.max,Math.max(0,pausedFrame||0))/smile.fps,running:pausedFrame===null,start:null}
+ buttonState()
+ showSmileTime()
+ dirty=true
+}
+$('startSmile').onclick=()=>{startSmile();toggle.focus({preventScroll:true})}
+toggle.onclick=()=>{
+ if(!take.running&&take.t>=Number(frame.max)/smile.fps)take.t=0
+ take.running=!take.running
+ take.start=null
+ buttonState()
+ dirty=true
+}
+frame.oninput=()=>{
+ take.running=false
+ take.t=Number(frame.value)/smile.fps
+ take.start=null
+ buttonState()
+ showSmileTime()
+ dirty=true
+}
+$('exitSmile').onclick=()=>{endReel();$('startSmile').focus({preventScroll:true})}
 function endReel(){
+ if(take){
+  take=null
+  $('timeline').hidden=true
+  pressed($('neutral'),chosen==='Neutral')
+  for(const b of $('tiles').children)pressed(b,b.dataset.pose===chosen)
+  $('takes').hidden=false
+  dirty=true
+ }
  if(reelStart===null)return
  reelStart=null;dirty=true
  reelVoice.pause();reelVoice.currentTime=0
@@ -251,6 +308,7 @@ for(const [i,n] of names.entries()){
  $('sliders').append(row)
 }
 function tab(v,speech=false){
+ endReel()
  if(v===custom&&visemes===speech)return
  if(!v&&visemes!==speech){visemes=speech;tiles();select(speech?'Ah':'Neutral')}
  if(v)manual=basePose()
@@ -273,11 +331,32 @@ if(speechPose||eyeStudy||profile==='Grin'||profile==='Laugh'){
  setZoom(profile?1.5:eyeStudy?2.25:1.75)
  $('motion').checked=false
 }
+if(params.get('smile')==='1'){
+ setZoom(stage.clientWidth<460?1.1:1.2)
+ const index=params.get('frame')
+ startSmile(index!==null&&Number.isFinite(+index)?Math.round(+index):null)
+}
 let speechMix=0
 let start=performance.now(),nextBlink=3.8,lastMotion=-1
 function animate(ms){
  requestAnimationFrame(animate)
  const idle=$('motion').checked,playing=!sound.paused
+ if(take){
+  if(!take.running&&!dirty&&!view.spin)return
+  if(take.running){
+   if(take.start===null)take.start=ms-1000*take.t
+   take.t=Math.min(smile.duration,Math.max(0,(ms-take.start)/1000))
+   if(take.t>=smile.duration){take.running=false;buttonState()}
+  }
+  if(view.spin)view.yaw+=.43*Math.min(.12,(ms-last)/1000)
+  last=ms
+  dirty=false
+  showSmileTime()
+  const pose=smile.sample(take.t)
+  $('degrees').textContent=(pose['Jaw Open']*12).toFixed(1)+'°'
+  render(pose)
+  return
+ }
  if(reelStart!==null){
   const t=Math.max(0,(ms-reelStart)/1000)
   if(t<=duration){

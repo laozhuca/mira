@@ -4,6 +4,21 @@
 
 Mira has six fitted expressions and four fitted speech poses. Try **Grin** and **Laugh** to compare the cheeks, lips and jaw. Select **Neutral** to rest the face. **Intensity** blends any preset, and **Fine-tune** lets you mix individual controls. **Teeth** isolates the two dental arches.
 
+### Neutral to Smile
+
+[Play the smile](index.html?smile=1) or choose **Play smile** below the model. Drag the timeline to pause. With the timeline focused, use the left and right arrow keys to step by one frame. You can orbit the head, zoom in or switch the lighting while paused. Close the timeline to restore your previous pose. The **Smile** tile remains available as a static expression.
+
+| Frame at 24 fps | Movement |
+|---|---|
+| [17](index.html?smile=1&frame=17) | Partial blink during the chin lift |
+| [42](index.html?smile=1&frame=42) | Head tilt and downward gaze |
+| [54](index.html?smile=1&frame=54) | Both eyes shut as the lips meet |
+| [64](index.html?smile=1&frame=64) | Lids start to open at slightly different rates |
+| [80](index.html?smile=1&frame=80) | Widest smile as the head returns |
+| [120](index.html?smile=1&frame=120) | Softer held expression |
+
+The twelfth GLB animation, **Neutral to Smile**, runs for 121 frames at 24 fps. It holds the final pose for one frame. The head rotation and translation are estimates from a single frontal view. **Smile Mouth** controls the corners and cheeks, **Smile Eyes** controls the lids and gaze, **Soft Part** opens the resting lips slightly and **Lip Lift** raises them as the chin comes up. Independent blink, brow, squint and gaze keys complete the movement. Idle and speech animation are suspended during the take. The source video is separate from the studio.
+
 ### Eye close-ups
 
 Open a link below to inspect a pose at 225% with idle motion off. In **Fine-tune**, use **Blink L** or **Blink R** to close either eye, or move the **Gaze** sliders. Left and right are Mira's own sides. Under **Lip sync**, use **Eye motion** to adjust how strongly the eyes follow speech. It starts at **25%**. Set it to 0% for steady eyes or 100% for the full fitted movement. It works during playback and on the four speech poses. A full-strength expression such as Laugh takes priority over speech around the eyes. **Idle motion** independently adds blinks and gaze shifts.

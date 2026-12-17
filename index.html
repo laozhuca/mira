@@ -18,7 +18,16 @@
 <div class="live"><b></b><span>Jaw <output id="degrees">0.0°</output></span></div>
 <div class="view"><button id="teeth" aria-pressed="false" data-title="Isolate teeth">Teeth</button><button data-title="Change studio lighting" id="light"><i data-icon="light"></i></button><button data-title="Wireframe" id="wire" aria-pressed="false"><i data-icon="wire"></i></button><button data-title="Expand view" id="full"><i data-icon="expand"></i></button></div>
 <div class="hint" id="hint">Drag to rotate</div>
-<div class="dock"><button id="reel" disabled><i data-icon="play"></i>Play reel</button><div class="zoom"><button id="spin" data-title="Auto rotate" aria-pressed="false"><i data-icon="orbit"></i></button><span></span>
+<div class="dock">
+<div class="takes" id="takes"><button id="startSmile" disabled><i data-icon="play"></i>Play smile</button><button id="reel" disabled><i data-icon="play"></i>Play reel</button></div>
+<div id="timeline" role="group" aria-label="Neutral to smile" hidden>
+<button id="toggleSmile" data-title="Pause smile"><i data-icon="pause"></i></button>
+<label for="frame">Smile</label>
+<input type="range" id="frame" min="0" max="120" value="0" step="1" aria-label="Smile frame">
+<output id="elapsed" for="frame">0.00 s</output>
+<button id="exitSmile" data-title="Exit smile"><i data-icon="close"></i></button>
+</div>
+<div class="zoom"><button id="spin" data-title="Auto rotate" aria-pressed="false"><i data-icon="orbit"></i></button><span></span>
 <button id="minus" data-title="Zoom out"><i data-icon="minus"></i></button><output id="level">100%</output><button id="plus" data-title="Zoom in"><i data-icon="plus"></i></button><span></span>
 <button id="center" data-title="Reset view"><i data-icon="reset"></i></button>
 </div></div>
@@ -51,11 +60,12 @@
 </section>
 </main>
 <dialog id="guide"><div class="row"><h2>Studio guide</h2><button id="close" data-title="Close guide"><i data-icon="close"></i></button></div>
+<h3>Play the smile</h3><p>Play smile follows the head tilt, blinks and lip movement over five seconds. Drag the timeline to pause and inspect any frame. Use the left and right arrow keys on the timeline for single frames. Rotate the model while paused, or press replay to watch again. Close the timeline to return to posing.</p>
 <h3>Pose Mira</h3><p>Pick an expression or a speech shape under Visemes. Blend toward the resting face with Intensity. Click Neutral to clear the pose. In Fine-tune, the ten Pose sliders coordinate the mouth and jaw. You can also change individual controls or switch off idle motion.</p>
 <h3>Try a voice</h3><p>Choose a line and press play. The three samples use timed speech sounds. Your own audio stays in this tab and drives jaw and lip motion from loudness and frequency. Click the waveform to seek. Stop playback to pose the lips manually.</p>
 <h3>Eye motion</h3><p id="eyeHelp">Adjust how much the eyes follow Ah, Oh, Ee and F/V. The default is 25%. At 0% the eyes ignore speech. At 100% the original movement returns. A selected facial expression takes priority during playback. Idle blinks and gaze are independent.</p>
 <h3>Check the jaw</h3><p>Tap Teeth to isolate the two rows. Play the reel or move Jaw Open in Fine-tune from 0° to 12°. The top teeth stay with the skull while the bottom teeth follow the hinge. Lips Meet controls the seal separately.</p><h3>Inspect the rig</h3><p>Drag or use the arrow keys to rotate the 3D model. Use the orbit button to spin it, the sun for lighting and the mesh for wireframe. Reset restores the camera.</p>
-<h3>Use the 3D files</h3><p>Download GLB saves the animated model loaded here. The companion Blender project includes a control rig. Select Mira at frame 306 and open Object Properties › Custom Properties.</p>
+<h3>Use the 3D files</h3><p>Download GLB saves the animated model loaded here. The companion Blender project includes a control rig. Clear the preview range with Alt P over the timeline. Select Mira at frame 400 and open Object Properties › Custom Properties.</p>
 </dialog>
 <script src="app.js" type="module"></script>
 </body></html>

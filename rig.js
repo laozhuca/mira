@@ -36,28 +36,42 @@ export async function loadRig(canvas){
  const inverseBind=access(doc.skins[0].inverseBindMatrices),o=16*doc.skins[0].joints.indexOf(jawIndex)
  const hy=-inverseBind[o+13],hz=-inverseBind[o+14]
 
- // Decode the named shape weights and bone rotations from the GLB action.
- const action=doc.animations[0],tracks=action.channels.map(ch=>{
-  const sampler=action.samplers[ch.sampler],node=doc.nodes[ch.target.node]
-  return {mandible:ch.target.node===jawIndex,values:access(sampler.output),weights:ch.target.path==='weights'?doc.meshes[node.mesh].extras.targetNames:null}
- })
- const timeline=access(action.samplers[0].input),duration=timeline[timeline.length-1]
- function reel(t){
-  const f=Math.min(t/duration,1)*(timeline.length-1),a=Math.floor(f),b=Math.ceil(f),u=f-a,pose={}
-  let q=[0,0,0,1]
-  for(let {values:v,weights:k,mandible} of tracks){
-   let l=k?k.length:4
-   if(k){for(let j=0;j<l;j++)pose[k[j]]=v[a*l+j]*(1-u)+v[b*l+j]*u}
-   else{
-    const [X,Y,Z,W]=q,[x,y,z,w]=[0,1,2,3].map(j=>v[a*4+j]*(1-u)+v[b*4+j]*u)
-    if(mandible){pose['Jaw Open']=2*Math.atan2(x,w)/(Math.PI/15);continue}
-    q=[W*x+X*w+Y*z-Z*y,W*y+Y*w+Z*x-X*z,W*z+Z*w+X*y-Y*x,W*w-X*x-Y*y-Z*z]
+ // Sample the uniformly spaced GLB keys. Both takes use one shared
+ // clock for the head, mandible, eyelids, lashes and lip deformation.
+ function decode(action){
+  const tracks=action.channels.map(ch=>{
+   const sampler=action.samplers[ch.sampler],node=doc.nodes[ch.target.node]
+   return {mandible:ch.target.node===jawIndex,values:access(sampler.output),
+    rest:ch.target.path==='translation'?node.translation:null,
+    weights:ch.target.path==='weights'?doc.meshes[node.mesh].extras.targetNames:null}
+  })
+  const timeline=access(action.samplers[0].input),duration=timeline.at(-1)
+  function sample(t){
+   const f=Math.max(0,Math.min(t/duration,1))*(timeline.length-1)
+   const a=Math.floor(f),b=Math.ceil(f),u=f-a,pose={}
+   let q=[0,0,0,1]
+   for(let {values:v,weights:k,mandible,rest} of tracks){
+    const stride=k?k.length:rest?3:4
+    const read=j=>v[a*stride+j]*(1-u)+v[b*stride+j]*u
+    if(rest){
+     pose.headOffset=rest.map((r,j)=>read(j)-r)
+    }else if(k){
+     for(let j=0;j<k.length;j++)pose[k[j]]=read(j)
+    }else{
+     const [X,Y,Z,W]=q,[x,y,z,w]=[0,1,2,3].map(read)
+     if(mandible){pose['Jaw Open']=2*Math.atan2(x,w)/(Math.PI/15);continue}
+     q=[W*x+X*w+Y*z-Z*y,W*y+Y*w+Z*x-X*z,W*z+Z*w+X*y-Y*x,W*w-X*x-Y*y-Z*z]
+    }
    }
+   const norm=Math.hypot(...q)
+   const [x,y,z,w]=q.map(v=>v/norm)
+   pose.headMatrix=new Float32Array([1-2*y*y-2*z*z,2*x*y+2*w*z,2*x*z-2*w*y,2*x*y-2*w*z,1-2*x*x-2*z*z,2*y*z+2*w*x,2*x*z+2*w*y,2*y*z-2*w*x,1-2*x*x-2*y*y])
+   return pose
   }
-  const [x,y,z,w]=q
-  pose.headMatrix=new Float32Array([1-2*y*y-2*z*z,2*x*y+2*w*z,2*x*z-2*w*y,2*x*y-2*w*z,1-2*x*x-2*z*z,2*y*z+2*w*x,2*x*z+2*w*y,2*y*z-2*w*x,1-2*x*x-2*y*y])
-  return pose
+  return {sample,duration,...action.extras}
  }
+ const {sample:reel,duration}=decode(doc.animations[0])
+ const smile=decode(doc.animations.find(a=>a.name==='Neutral to Smile'))
  const unit=x=>Math.max(0,Math.min(1,x))
  // Use the same regional weights for the material and the geometry.
  // All positions are in rest space, with positive Y pointing up.
@@ -143,9 +157,9 @@ export async function loadRig(canvas){
   }
   const orbit=rotate(view.yaw,view.tilt,0),head=view.teeth?rotate(0,0,0):pose.headMatrix||rotate(pose.turn||0,pose.nod||0,pose.roll||0)
   let a=canvas.width/canvas.height,s=2*view.zoom/Math.max(.566,.49/a)
-  paint({isolate:view.teeth,orbit,head,zoom:[s/a,s],wire:view.wire&&!view.teeth,breath:view.teeth?0:pose.breath||0,light:view.light})
+  paint({offset:view.teeth?null:pose.headOffset,isolate:view.teeth,orbit,head,zoom:[s/a,s],wire:view.wire&&!view.teeth,breath:view.teeth?0:pose.breath||0,light:view.light})
  }
- return {names,render,view,reel,duration}
+ return {names,render,view,reel,duration,smile}
 }
 function rotate(y,p,r){
  let a=Math.cos(y),b=Math.sin(y),c=Math.cos(p),d=Math.sin(p),e=Math.cos(r),f=Math.sin(r)
@@ -163,11 +177,11 @@ function graphics(g,parts){
  in vec4 lid;out vec4 patchColor;
  in vec3 vertex,normal,color;in vec2 uv;in vec4 weights;
  out vec3 N,C;out vec2 U;
- uniform mat3 orbit,head;uniform vec2 zoom;uniform float breath;
+ uniform mat3 orbit,head;uniform vec3 offset;uniform float neck;uniform vec2 zoom;uniform float breath;
  void main(){
   vec3 pivot=vec3(0.,.345,-.009);
-  float w=weights.z+weights.w+.24*weights.y;
-  vec3 p=mix(vertex,head*(vertex-pivot)+pivot,w);
+  float w=weights.z+weights.w+neck*weights.y;
+  vec3 p=mix(vertex,head*(vertex-pivot)+pivot+offset,w);
   p.y+=breath*(.004-.002*w);
   p=orbit*(p-vec3(0.,.39,0.));
   patchColor=lid;N=orbit*mix(normal,head*normal,w);U=uv;C=color;
@@ -236,7 +250,9 @@ function graphics(g,parts){
   }
  }
  g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL)
- return ({isolate,orbit,head,zoom,wire,breath,light})=>{
+ return ({isolate,orbit,head,zoom,wire,breath,light,offset})=>{
+  g.uniform3fv(loc('offset'),offset||[0,0,0])
+  g.uniform1f(loc('neck'),offset?0:.24)
   g.viewport(0,0,g.canvas.width,g.canvas.height);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
   g.uniformMatrix3fv(loc('orbit'),false,orbit);g.uniformMatrix3fv(loc('head'),false,head);g.uniform2fv(loc('zoom'),zoom)
   g.uniform1i(loc('isolate'),+!!isolate);g.uniform1f(loc('breath'),breath);g.uniform1f(loc('light'),light);g.uniform1i(loc('wire'),0)
@@ -271,7 +287,8 @@ function software(canvas,parts){
   p.project=p.pos.slice();p.shade=p.color.slice()
  }
  let image,depth
- return ({isolate,orbit:r,head:m,zoom,wire,breath,light})=>{
+ return ({isolate,orbit:r,head:m,zoom,wire,breath,light,offset})=>{
+  const [ox,oy,oz]=offset||[0,0,0],neck=offset?0:.24
   const w=canvas.width,h=canvas.height
   if(!image||w!==image.width||h!==image.height){image=ctx.createImageData(w,h);depth=new Float32Array(w*h)}
   depth.fill(-10);const out=image.data;out.fill(0)
@@ -279,8 +296,8 @@ function software(canvas,parts){
    if(p.hidden)continue
    const {project:q,shade:s,pos,normal:n,color,uv,indices:f,weights}=p,tex=maps.get(p.tex)
    for(let j=0,k=0;j<pos.length;j+=3,k+=4){
-    const t=weights[k+2]+weights[k+3]+.24*weights[k+1],x=pos[j],y=pos[j+1]-.345,z=pos[j+2]+.009
-    const X=x+t*(m[0]*x+m[3]*y+m[6]*z-x),Y=y+t*(m[1]*x+m[4]*y+m[7]*z-y)-.045+breath*(.004-.002*t),Z=z+t*(m[2]*x+m[5]*y+m[8]*z-z)-.009
+    const t=weights[k+2]+weights[k+3]+neck*weights[k+1],x=pos[j],y=pos[j+1]-.345,z=pos[j+2]+.009
+    const X=x+t*(m[0]*x+m[3]*y+m[6]*z+ox-x),Y=y+t*(m[1]*x+m[4]*y+m[7]*z+oy-y)-.045+breath*(.004-.002*t),Z=z+t*(m[2]*x+m[5]*y+m[8]*z+oz-z)-.009
     const d=X*r[2]+Y*r[5]+Z*r[8],b=1.57/(1.57-d)
     q[j]=w*.5*(1+(X*r[0]+Y*r[3]+Z*r[6])*b*zoom[0]);q[j+1]=h*.5*(1-(X*r[1]+Y*r[4]+Z*r[7])*b*zoom[1]);q[j+2]=d
     if(!p.skin&&!isolate){
