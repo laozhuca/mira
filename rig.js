@@ -9,6 +9,9 @@ export async function loadRig(canvas){
   const url=URL.createObjectURL(new Blob([bytes(def.bufferView,Uint8Array)],{type:def.mimeType}))
   const img=new Image();img.src=url;await img.decode();URL.revokeObjectURL(url);return img
  }))
+ // A quarter-strength eye fit is baked into the four speech targets.
+ // The studio can reweight this region independently of articulation.
+ const eyeFit=doc.meshes[0].extras.speechEyes
  const faceMask=name=>name.startsWith('Pose ')&&!['Pose Ah','Pose Ee','Pose Oh','Pose F V'].includes(name)
  const parts=doc.meshes.map((m,i)=>{
   const p=m.primitives[0],a=p.attributes,targets=[]
@@ -19,13 +22,14 @@ export async function loadRig(canvas){
   const base=access(a.POSITION),color=access(a.COLOR_0).map(v=>v**(1/2.2))
   const weights=access(a.WEIGHTS_0),moving=[]
   for(let j=0;j<weights.length;j+=4)if(weights[j+3]>0)moving.push(j/4)
+  const ocular=/^(Eye|Glint|Lashes) /.test(m.name)
   const isTooth=m.name.endsWith('teeth')
   const layers=Object.entries(m.extras?.poseTint||{}).map(([name,[index,delta]])=>
     [name,bytes(index,Uint32Array),bytes(delta,Int8Array)])
   const closed=Object.entries(m.extras?.lidColor||{}).map(([name,[index,rgba]])=>
    [name,bytes(index,Uint32Array),bytes(rgba,Uint8Array)])
   const lid=closed.length?new Float32Array(base.length/3*4):null
-  return {closed,lid,layers,baseColor:layers.length?color.slice():null,moving,isTooth,baseNormal:access(a.NORMAL).slice(),base,pos:base.slice(),indices:access(p.indices),uv:access(a.TEXCOORD_0),normal:access(a.NORMAL),weights:access(a.WEIGHTS_0),targets,color,skin:i===0,tex:images[doc.materials[p.material].pbrMetallicRoughness.baseColorTexture?.index]}
+  return {ocular,closed,lid,layers,baseColor:layers.length?color.slice():null,moving,isTooth,baseNormal:access(a.NORMAL).slice(),base,pos:base.slice(),indices:access(p.indices),uv:access(a.TEXCOORD_0),normal:access(a.NORMAL),weights:access(a.WEIGHTS_0),targets,color,skin:i===0,tex:images[doc.materials[p.material].pbrMetallicRoughness.baseColorTexture?.index]}
  })
  const names=[...new Set(['Jaw Open','Lip Part','Pucker','Stretch',...parts.flatMap(p=>p.targets.map(x=>x[0]))])]
  const jawIndex=doc.nodes.findIndex(n=>n.name==='Mandible')
@@ -57,11 +61,13 @@ export async function loadRig(canvas){
  const unit=x=>Math.max(0,Math.min(1,x))
  // Use the same regional weights for the material and the geometry.
  // All positions are in rest space, with positive Y pointing up.
- function influence(name,amount,pose,base,i){
+ function influence(name,amount,pose,part,i,eyeWeight){
+  const {base,skin,ocular}=part
   const y=base[i+1]
+  if(eyeWeight!=null&&(ocular||(skin&&y>=eyeFit.minY)))amount=eyeWeight/eyeFit.strength
   const expression=faceMask(name)
   if(expression)amount*=1-(pose.speechMix||0)*unit((.398-y)/.03)
-  if(expression||name==='Eyes Wide'||name==='Squint'){
+  if(expression||eyeWeight!=null||name==='Eyes Wide'||name==='Squint'){
    const blink=pose[base[i]<0?'Blink R':'Blink L']||0
    if(blink)amount*=1-blink*unit(Math.min((.477-y)/.022,(y-.397)/.015))
   }
@@ -104,20 +110,20 @@ export async function loadRig(canvas){
     color.set(baseColor)
     for(const [name,ids,delta] of part.layers){
      if(view.teeth)break // Show the arches without shadows cast by the lips.
-     const f=pose[name]||0
-     if(!f)continue
+     const f=pose[name]||0,eyeWeight=pose.speechEyes?.[name]
+     if(!f&&!eyeWeight)continue
      for(let j=0;j<ids.length;j++){
       const i=3*ids[j]
-      const gain=influence(name,f,pose,base,i)/255
+      const gain=influence(name,f,pose,part,i,eyeWeight)/255
       for(let c=0;c<3;c++)color[i+c]+=baseColor[i+c]*gain*delta[3*j+c]
      }
     }
    }
    for(let [name,id,d] of targets){
-    const f=pose[name]||0
-    if(!f)continue
+    const f=pose[name]||0,eyeWeight=pose.speechEyes?.[name]
+    if(!f&&!eyeWeight)continue
     for(let j=0;j<id.length;j++){
-     const a=id[j]*3,b=j*3,weight=influence(name,f,pose,base,a)
+     const a=id[j]*3,b=j*3,weight=influence(name,f,pose,part,a,eyeWeight)
      pos[a]+=d[b]*weight;pos[a+1]+=d[b+1]*weight;pos[a+2]+=d[b+2]*weight
     }
    }

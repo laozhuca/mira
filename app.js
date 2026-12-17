@@ -53,6 +53,41 @@ select('Neutral')
 $('neutral').onclick=()=>{stopVoice();select('Neutral')}
 const poseKeys=Object.keys(poses).map(n=>'Pose '+n).filter(n=>poses[n.slice(5)][n])
 const speechKeys=['Pose Ah','Pose Ee','Pose Oh','Pose F V']
+const expressionKeys=poseKeys.filter(k=>!speechKeys.includes(k))
+const eyeControl=$('eyeMotion')
+function updateEyeMotion(){
+ $('eyeLevel').textContent=eyeControl.value+'%'
+ range(eyeControl)
+ dirty=true
+}
+eyeControl.oninput=updateEyeMotion
+updateEyeMotion()
+
+// A short, centered average eases changes between sounds without delaying
+// articulation. It gives the same eye pose when playing or seeking.
+function speechEyes(pose,curves,index){
+ const mix=pose.speechMix||0
+ const held=expressionKeys.reduce((sum,n)=>sum+(pose[n]||0),0)
+ const gain=Number(eyeControl.value)/100
+ const weights={}
+ for(const name of speechKeys){
+  const direct=pose[name]||0
+  let target=direct
+  if(mix){
+   let sum=0,total=0
+   for(let offset=-6;offset<=6;offset++){
+    const sample=curves[index+offset]
+    if(!sample)continue
+    const w=7-Math.abs(offset)
+    sum+=w*(sample[name]||0)
+    total+=w
+   }
+   target=sum/Math.max(1,total)*Math.max(0,1-held)
+  }
+  weights[name]=gain*(direct+mix*(target-direct))
+ }
+ pose.speechEyes=weights
+}
 $('power').oninput=()=>{endReel();$('amount').textContent=$('power').value+'%';range($('power'));dirty=true}
 const time=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 function stopVoice(){sound.pause();sound.currentTime=0;progress();dirty=true}
@@ -222,7 +257,7 @@ function tab(v,speech=false){
  custom=v;pressed($('tune'),v);pressed($('presets'),!v&&!visemes);pressed($('speech'),!v&&visemes);$('custom').hidden=!v;$('express').hidden=v;sync()
 }
 $('speech').onclick=()=>tab(false,true);$('tune').onclick=()=>tab(true,visemes);$('presets').onclick=()=>tab(false)
-$('reset').onclick=()=>{manual={};sync()};$('motion').onchange=()=>dirty=true
+$('reset').onclick=()=>{manual={};eyeControl.value=eyeControl.defaultValue;updateEyeMotion();sync()};$('motion').onchange=()=>dirty=true
 // Use a fixed camera and a still pose for direct comparison links.
 const params=new URLSearchParams(globalThis.location?.search)
 const profile=params.get('profile')
@@ -247,7 +282,7 @@ function animate(ms){
   const t=Math.max(0,(ms-reelStart)/1000)
   if(t<=duration){
    if(view.spin)view.yaw+=.43*Math.min(.12,(ms-last)/1000)
-   last=ms;const fr=reel(t);$('degrees').textContent=(fr['Jaw Open']*12).toFixed(1)+'°';render(fr);return
+   last=ms;const fr=reel(t);speechEyes(fr);$('degrees').textContent=(fr['Jaw Open']*12).toFixed(1)+'°';render(fr);return
   }
   endReel()
  }
@@ -259,8 +294,9 @@ function animate(ms){
  dirty=false
  let moving=playing||(!sound.ended&&sound.currentTime>0)
  const clip=clips[line.value]
+ const sampleIndex=Math.min(clip.curves.length-1,Math.floor(sound.currentTime*60))
  if(moving){
-  const c=clip.curves[Math.min(clip.curves.length-1,Math.floor(sound.currentTime*60))]||{}
+  const c=clip.curves[sampleIndex]||{}
   for(const n of [...speechKeys,'Jaw Open','Lip Part','Pucker','Teeth Show','Lip Press','Stretch','F V','Frown','Tongue Up','Smile L','Smile R'])goal[n]=goal[n]*(n.startsWith('Smile')?.42:0)+(c[n]||0)
   progress()
  }
@@ -275,6 +311,7 @@ function animate(ms){
  if(Math.abs(speechMix-targetMix)>.001)dirty=true
  else speechMix=targetMix
  pose.speechMix=speechMix
+ speechEyes(pose,clip.curves,sampleIndex)
  if(idle){
   pose.breath=.78*Math.sin(t*1.97)
   pose.turn=.042*Math.sin(t*1.5)+(moving?.068*Math.sin(3*sound.currentTime):0)

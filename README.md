@@ -6,7 +6,7 @@ Mira has six fitted expressions and four fitted speech poses. Try **Grin** and *
 
 ### Eye close-ups
 
-Open a link below to inspect a pose at 225% with idle motion off. In **Fine-tune**, use **Blink L** or **Blink R** to close either eye, or move the **Gaze** sliders. Left and right are Mira's own sides. Select an expression, then play a voice line. The mouth follows the audio and the eyes keep that expression. With **Neutral** selected, the eyes stay neutral. **Idle motion** still adds natural blinks and gaze shifts.
+Open a link below to inspect a pose at 225% with idle motion off. In **Fine-tune**, use **Blink L** or **Blink R** to close either eye, or move the **Gaze** sliders. Left and right are Mira's own sides. Under **Lip sync**, use **Eye motion** to adjust how strongly the eyes follow speech. It starts at **25%**. Set it to 0% for steady eyes or 100% for the full fitted movement. It works during playback and on the four speech poses. A full-strength expression such as Laugh takes priority over speech around the eyes. **Idle motion** independently adds blinks and gaze shifts.
 
 [Smile](mira-3d-studio.html?eyes=Smile) · [Grin](mira-3d-studio.html?eyes=Grin) · [Laugh](mira-3d-studio.html?eyes=Laugh) · [Wink](mira-3d-studio.html?eyes=Wink) · [Surprise](mira-3d-studio.html?eyes=Surprise) · [Pout](mira-3d-studio.html?eyes=Pout)
 
@@ -32,7 +32,7 @@ The jaw is a local X rotation on Mandible. The upper teeth follow Head. [Mira-Vi
 
 ## Expression detail
 
-Smile, Grin, Laugh, Wink, Surprise and Pout each use 11 landmarks per eyelid. Ah, Oh, Ee and F/V have no eye or eyebrow movement. The eye surfaces, highlights and two lash meshes follow the six expression morphs. The studio and Blender rig fade the lid displacement during a blink so the blink can fully close over a pose. When using the raw GLB in another engine, implement the same blend for simultaneous blinks and expressions. See `influence` in [rig.js](rig.js).
+Smile, Grin, Laugh, Wink, Surprise and Pout each use 11 landmarks per eyelid. Ah, Oh, Ee and F/V use 25% of the fitted eye motion, including the lids, brows, irises, highlights and lashes. The GLB and Blender file include that default directly in the morphs. The studio reads the baked strength and height cutoff from the head mesh in `extras.speechEyes`. It averages nearby voice samples for the eyes while using the original timing for the mouth. The slider changes only the live preview. The studio and Blender rig fade the lid displacement during a blink so the blink can fully close over a pose. When using the raw GLB in another engine, implement the same blend for simultaneous blinks and expressions. See `influence` in [rig.js](rig.js).
 
 The head's optional `extras.lidColor` stores vertex indices and unpremultiplied sRGB RGBA bytes for the skin revealed by Wink and Blink. These use the same buffer view convention as the tint layers below.
 

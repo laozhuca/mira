@@ -130,3 +130,8 @@ nav button:hover{color:var(--active)}
 
 /* Keep the portrait framed while the eye and mouth controls scroll. */
 #sliders{flex:1 1 0px;contain:size}
+
+.eyeMotion{margin-top:14px;gap:14px;font-size:.9rem}
+.eyeMotion label{white-space:nowrap}
+.eyeMotion input{min-width:0;flex:1}
+.eyeMotion output{text-align:right;min-width:4ch}

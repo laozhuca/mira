@@ -41,6 +41,11 @@
 <div class="player"><button id="play" data-title="Play voice" disabled><i data-icon="play"></i></button><button id="stop" data-title="Stop and reset speech"><i data-icon="stop"></i></button>
 <div id="wave" tabindex="0" role="slider" aria-label="Audio position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
 <span class="time"><strong id="now">0:00</strong> / <span id="end">0:03</span></span></div>
+<div class="row eyeMotion">
+<label for="eyeMotion">Eye motion</label>
+<input type="range" id="eyeMotion" min="0" max="100" value="25" aria-label="Eye motion during speech" aria-describedby="eyeHelp">
+<output id="eyeLevel" for="eyeMotion">25%</output>
+</div>
 <audio id="sound" preload="auto"></audio><p role="status" hidden id="error"></p>
 </section>
 </section>
@@ -48,6 +53,7 @@
 <dialog id="guide"><div class="row"><h2>Studio guide</h2><button id="close" data-title="Close guide"><i data-icon="close"></i></button></div>
 <h3>Pose Mira</h3><p>Pick an expression or a speech shape under Visemes. Blend toward the resting face with Intensity. Click Neutral to clear the pose. In Fine-tune, the ten Pose sliders coordinate the mouth and jaw. You can also change individual controls or switch off idle motion.</p>
 <h3>Try a voice</h3><p>Choose a line and press play. The three samples use timed speech sounds. Your own audio stays in this tab and drives jaw and lip motion from loudness and frequency. Click the waveform to seek. Stop playback to pose the lips manually.</p>
+<h3>Eye motion</h3><p id="eyeHelp">Adjust how much the eyes follow Ah, Oh, Ee and F/V. The default is 25%. At 0% the eyes ignore speech. At 100% the original movement returns. A selected facial expression takes priority during playback. Idle blinks and gaze are independent.</p>
 <h3>Check the jaw</h3><p>Tap Teeth to isolate the two rows. Play the reel or move Jaw Open in Fine-tune from 0° to 12°. The top teeth stay with the skull while the bottom teeth follow the hinge. Lips Meet controls the seal separately.</p><h3>Inspect the rig</h3><p>Drag or use the arrow keys to rotate the 3D model. Use the orbit button to spin it, the sun for lighting and the mesh for wireframe. Reset restores the camera.</p>
 <h3>Use the 3D files</h3><p>Download GLB saves the animated model loaded here. The companion Blender project includes a control rig. Select Mira at frame 306 and open Object Properties › Custom Properties.</p>
 </dialog>
