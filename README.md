@@ -41,6 +41,10 @@ Inspect [Ah](mira-3d-studio.html?voice=Ah), [Oh](mira-3d-studio.html?voice=Oh), 
 
 The built-in lines use timed phonemes. Locally selected audio stays in the browser. Its mouth shapes are estimated from sound energy and frequency. Playing a voice gives speech control of the mouth while preserving the expression around the eyes.
 
+## Shoulder binding
+
+The shirt, collar and shoulders follow **Chest**. The neck blends into **Head**, and the lower hair moves independently of the torso. Compare [rest](index.html?smile=1&frame=0) with [the head tilt](index.html?smile=1&frame=44) while scrubbing the smile. To isolate the hair, close the timeline, turn off Idle motion and move **Hair Sway** in **Fine-tune**.
+
 ## Rig
 
 | Expression controls | Speech controls |
@@ -66,3 +70,5 @@ The studio and companion Blender file fade in shading along the cheek folds, eye
 Run `python3 -m http.server 3000` in this directory and open http://localhost:3000/. The static site uses relative links and WebGL 2 with a software fallback.
 
 Run `python3 tools/build_offline.py` after changing the studio or its assets. Save the resulting `mira-3d-studio.html` to use the studio offline.
+
+To check a newly exported model with the current Joi mesh, run `python3 tools/bind_shoulders.py Mira-3D.glb` with NumPy and SciPy installed. Add `--output corrected.glb` to save a repaired copy. This tool traces connected surfaces below the jaw, blends neck weights and removes torso displacement from Hair Sway. It expects the current skeleton, scale and buffer layout. The browser and offline builder do not use these libraries.
