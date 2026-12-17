@@ -4,6 +4,12 @@
 
 Mira has six fitted expressions and four fitted speech poses. Try **Grin** and **Laugh** to compare the cheeks, lips and jaw. Select **Neutral** to rest the face. **Intensity** blends any preset, and **Fine-tune** lets you mix individual controls. **Teeth** isolates the two dental arches.
 
+### Smile close-up
+
+Compare the [front](index.html?pose=Smile), [left cheek](index.html?pose=Smile&angle=45) and [right cheek](index.html?pose=Smile&angle=-45) at 175% zoom. The links show the full Smile pose with idle movement turned off. Drag the model to change the angle or use Intensity to watch the cheeks lift and the folds form.
+
+The Smile pose uses the cheek depth and the two distinct creases from the 3D smile reference. The surface around each fold has extra vertices so the crease stays attached to the cheek during blending. The same cheek fit is used in the animated smile.
+
 ### Neutral to Smile
 
 [Play the smile](index.html?smile=1) or choose **Play smile** below the model. Drag the timeline to pause. With the timeline focused, use the left and right arrow keys to step by one frame. You can orbit the head, zoom in or switch the lighting while paused. Close the timeline to restore your previous pose. The **Smile** tile remains available as a static expression.
