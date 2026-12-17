@@ -35,6 +35,8 @@ Open a link below to inspect a pose at 225% with idle motion off. In **Fine-tune
 
 ### Mouth and jaw
 
+Compare [Grin](mira-3d-studio.html?pose=Grin), [Laugh](mira-3d-studio.html?pose=Laugh) and [Ee](mira-3d-studio.html?pose=Ee) from the front at 175% zoom. Choose **Teeth** to see both arches follow the 3.85° clockwise tilt of Mira’s face. Adjust **Jaw Open** in **Fine-tune** to check the hinge.
+
 Open [Grin in profile](mira-3d-studio.html?profile=Grin) or [Laugh in profile](mira-3d-studio.html?profile=Laugh) to inspect the lips and teeth at 150% zoom with idle motion off. Switch poses to keep the same camera angle. Use the center control to return to the front.
 
 Inspect [Ah](mira-3d-studio.html?voice=Ah), [Oh](mira-3d-studio.html?voice=Oh), [Ee](mira-3d-studio.html?voice=Ee) or [F/V](mira-3d-studio.html?voice=FV) up close. To compare lip projection, start in [profile](mira-3d-studio.html?profile=Ah) and switch between the four visemes. Ah opens the jaw by 7.5°. Oh rounds the lips and keeps the teeth covered. Ee exposes both rows. F/V tucks the lower lip against the upper front teeth.
@@ -59,7 +61,7 @@ The shirt, collar and shoulders follow **Chest**. The neck blends into **Head**,
 
 The ten fitted poses each have a named morph and a matching animation clip in the GLB. The first animation is a combined performance. The next ten animate individual poses from rest to full strength and back. Play an individual clip to apply the jaw rotation with the shape. For programmatic use, apply the same weights to all matching morphs, including the eyes, catchlights, lashes, mouth lining and tongue.
 
-The jaw is a local X rotation on Mandible. The upper teeth follow Head. [Mira-Visemes.json](Mira-Visemes.json) gives angles in degrees and weights from 0 to 1. The studio's [presets](poses.json) and voice samples store Jaw Open as a fraction of the 12° range. Lip Part is 1 minus Lips Meet. The fitted poses include their lip movement.
+The upper teeth follow Head. The lower teeth follow Mandible. For custom playback, rotate Mandible by the jaw angle around the unit vector in its `extras.hingeAxis` field, expressed in head-local glTF coordinates. The same axis is in `Mira-Visemes.json`. The built-in clips already include this rotation. [Mira-Visemes.json](Mira-Visemes.json) gives angles in degrees and weights from 0 to 1. The studio's [presets](poses.json) and voice samples store Jaw Open as a fraction of the 12° range. Lip Part is 1 minus Lips Meet. The fitted poses include their lip movement.
 
 ## Expression detail
 

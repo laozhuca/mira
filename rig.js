@@ -37,7 +37,9 @@ export async function loadRig(canvas){
  const names=[...new Set(['Jaw Open','Lip Part','Pucker','Stretch',...parts.flatMap(p=>p.targets.map(x=>x[0]))])].filter(n=>!automatic.has(n))
  const jawIndex=doc.nodes.findIndex(n=>n.name==='Mandible')
  const inverseBind=access(doc.skins[0].inverseBindMatrices),o=16*doc.skins[0].joints.indexOf(jawIndex)
- const hy=-inverseBind[o+13],hz=-inverseBind[o+14]
+ const hx=-inverseBind[o+12],hy=-inverseBind[o+13],hz=-inverseBind[o+14]
+ // Head-local axis in glTF coordinates. Older rigs opened around local X.
+ const [ax,ay,az]=doc.nodes[jawIndex].extras?.hingeAxis||[1,0,0]
 
  // Sample the uniformly spaced GLB keys. Both takes use one shared
  // clock for the head, mandible, eyelids, lashes and lip deformation.
@@ -62,7 +64,7 @@ export async function loadRig(canvas){
      for(let j=0;j<k.length;j++)pose[k[j]]=read(j)
     }else{
      const [X,Y,Z,W]=q,[x,y,z,w]=[0,1,2,3].map(read)
-     if(mandible){pose['Jaw Open']=2*Math.atan2(x,w)/(Math.PI/15);continue}
+     if(mandible){pose['Jaw Open']=2*Math.atan2(x*ax+y*ay+z*az,w)/(Math.PI/15);continue}
      q=[W*x+X*w+Y*z-Z*y,W*y+Y*w+Z*x-X*z,W*z+Z*w+X*y-Y*x,W*w-X*x-Y*y-Z*z]
     }
    }
@@ -151,13 +153,20 @@ export async function loadRig(canvas){
      pos[a]+=d[b]*weight;pos[a+1]+=d[b+1]*weight;pos[a+2]+=d[b+2]*weight
     }
    }
-   // Lip offsets are applied before the local, weighted rotation at the hinge.
+   // Rotate both positions and normals around the fitted jaw axis.
+   // The lower teeth have full weight. The upper teeth stay on Head.
    for(const j of moving){
-    const a=angle*weights[4*j+3],cs=Math.cos(a),sn=Math.sin(a),i=3*j
-    const y=pos[i+1]-hy,z=pos[i+2]-hz
-    pos[i+1]=hy+cs*y-sn*z;pos[i+2]=hz+sn*y+cs*z
-    normal[i+1]=baseNormal[i+1]*cs-baseNormal[i+2]*sn
-    normal[i+2]=baseNormal[i+1]*sn+baseNormal[i+2]*cs
+    const a=angle*weights[4*j+3],c=Math.cos(a),s=Math.sin(a),i=3*j
+    const x=pos[i]-hx,y=pos[i+1]-hy,z=pos[i+2]-hz
+    const d=(1-c)*(ax*x+ay*y+az*z)
+    pos[i]=hx+c*x+s*(ay*z-az*y)+ax*d
+    pos[i+1]=hy+c*y+s*(az*x-ax*z)+ay*d
+    pos[i+2]=hz+c*z+s*(ax*y-ay*x)+az*d
+    const nx=baseNormal[i],ny=baseNormal[i+1],nz=baseNormal[i+2]
+    const dn=(1-c)*(ax*nx+ay*ny+az*nz)
+    normal[i]=c*nx+s*(ay*nz-az*ny)+ax*dn
+    normal[i+1]=c*ny+s*(az*nx-ax*nz)+ay*dn
+    normal[i+2]=c*nz+s*(ax*ny-ay*nx)+az*dn
    }
    if(view.teeth)for(let j=0;j<pos.length;j+=3){
     pos[j]=(pos[j]-.0005)*5.7

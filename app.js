@@ -332,8 +332,10 @@ if(speechPose||eyeStudy||profile==='Grin'||profile==='Laugh'){
  $('motion').checked=false
 }
 // A still expression view for checking the cheek and lip corners in profile.
-if(params.get('pose')==='Smile'){
- select('Smile')
+if(['Smile','Grin','Laugh','Ee','Ah','F V'].includes(params.get('pose'))){
+ const poseName=params.get('pose')
+ if(['Ee','Ah','F V'].includes(poseName))tab(false,true)
+ select(poseName)
  current=basePose()
  view.yaw=Math.min(90,Math.max(-90,Number(params.get('angle'))||0))*Math.PI/180
  setZoom(1.75)
