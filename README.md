@@ -41,6 +41,12 @@ Inspect [Ah](mira-3d-studio.html?voice=Ah), [Oh](mira-3d-studio.html?voice=Oh), 
 
 The built-in lines use timed phonemes. Locally selected audio stays in the browser. Its mouth shapes are estimated from sound energy and frequency. Playing a voice gives speech control of the mouth while preserving the expression around the eyes.
 
+## Hair and neck
+
+Inspect the tilt at frame 61 from the [front](index.html?smile=1&frame=61&angle=0), [side](index.html?smile=1&frame=61&angle=-69) and [back](index.html?smile=1&frame=61&angle=180). Drag the timeline to check the space between the bob and neck.
+
+The hanging locks are a separate **Hair** mesh bound only to **Head**. They share the Hair Sway control with the upper hair on **Joi**. The lower locks have three additional shape keys, Hair Back, Hair Left and Hair Right. These follow head pitch and roll to clear the nape. Both GLB takes include the corrective weights. The studio also applies them during idle motion and speech. The Blender project drives these keys from the local Head rotation.
+
 ## Shoulder binding
 
 The shirt, collar and shoulders follow **Chest**. The neck blends into **Head**, and the lower hair moves independently of the torso. Compare [rest](index.html?smile=1&frame=0) with [the head tilt](index.html?smile=1&frame=44) while scrubbing the smile. To isolate the hair, close the timeline, turn off Idle motion and move **Hair Sway** in **Fine-tune**.
@@ -71,4 +77,4 @@ Run `python3 -m http.server 3000` in this directory and open http://localhost:30
 
 Run `python3 tools/build_offline.py` after changing the studio or its assets. Save the resulting `mira-3d-studio.html` to use the studio offline.
 
-To check a newly exported model with the current Joi mesh, run `python3 tools/bind_shoulders.py Mira-3D.glb` with NumPy and SciPy installed. Add `--output corrected.glb` to save a repaired copy. This tool traces connected surfaces below the jaw, blends neck weights and removes torso displacement from Hair Sway. It expects the current skeleton, scale and buffer layout. The browser and offline builder do not use these libraries.
+To check a newly exported model with the current Joi mesh, run `python3 tools/bind_shoulders.py Mira-3D.glb` with NumPy and SciPy installed. Add `--output corrected.glb` to save a repaired copy. This tool checks the separate Hair mesh and its four shape keys. It traces the torso below the jaw, blends neck weights and removes torso displacement from Hair Sway. It also accepts earlier exports that contain both surfaces on Joi. It expects the current skeleton, scale and buffer layout. The browser and offline builder do not use these libraries.

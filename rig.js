@@ -29,9 +29,12 @@ export async function loadRig(canvas){
   const closed=Object.entries(m.extras?.lidColor||{}).map(([name,[index,rgba]])=>
    [name,bytes(index,Uint32Array),bytes(rgba,Uint8Array)])
   const lid=closed.length?new Float32Array(base.length/3*4):null
-  return {ocular,closed,lid,layers,baseColor:layers.length?color.slice():null,moving,isTooth,baseNormal:access(a.NORMAL).slice(),base,pos:base.slice(),indices:access(p.indices),uv:access(a.TEXCOORD_0),normal:access(a.NORMAL),weights:access(a.WEIGHTS_0),targets,color,skin:i===0,tex:images[doc.materials[p.material].pbrMetallicRoughness.baseColorTexture?.index]}
+  return {ocular,closed,lid,layers,baseColor:layers.length?color.slice():null,moving,isTooth,baseNormal:access(a.NORMAL).slice(),base,pos:base.slice(),indices:access(p.indices),uv:access(a.TEXCOORD_0),normal:access(a.NORMAL),weights:access(a.WEIGHTS_0),targets,color,skin:i===0||m.name==='Hair',tex:images[doc.materials[p.material].pbrMetallicRoughness.baseColorTexture?.index]}
  })
- const names=[...new Set(['Jaw Open','Lip Part','Pucker','Stretch',...parts.flatMap(p=>p.targets.map(x=>x[0]))])]
+ // The separate locks use the portrait shader and the same sway dial.
+ // The other hair keys follow pitch and roll in the two baked takes.
+ const automatic=new Set(['Hair Back','Hair Left','Hair Right'])
+ const names=[...new Set(['Jaw Open','Lip Part','Pucker','Stretch',...parts.flatMap(p=>p.targets.map(x=>x[0]))])].filter(n=>!automatic.has(n))
  const jawIndex=doc.nodes.findIndex(n=>n.name==='Mandible')
  const inverseBind=access(doc.skins[0].inverseBindMatrices),o=16*doc.skins[0].joints.indexOf(jawIndex)
  const hy=-inverseBind[o+13],hz=-inverseBind[o+14]
@@ -95,6 +98,13 @@ export async function loadRig(canvas){
   if(!w||!h)return
   let scale=Math.min(devicePixelRatio,gl?2:1,(gl?1950:720)/Math.max(w,h))
   if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(h*scale)){canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)}
+  if(!pose.headMatrix){
+   // Apply the same tilt response to unscripted idle and speech movement.
+   pose['Hair Back']=unit(-(pose.nod||0)*180/(Math.PI*9.5))
+   const roll=(pose.roll||0)*180/(Math.PI*10.5)
+   pose['Hair Left']=unit(roll)
+   pose['Hair Right']=unit(-roll)
+  }
   const angle=(pose['Jaw Open']||0)*Math.PI/15
   const sealed=angle<Math.PI/9000&&(pose['Lip Part']||0)<.1&&(pose['Teeth Show']||0)<.05&&(pose['F V']||0)<.05
   for(const part of parts){
@@ -270,8 +280,13 @@ function graphics(g,parts){
   }
   if(wire){
    g.disable(g.POLYGON_OFFSET_FILL);g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA)
-   const p=parts[0];g.uniform1i(loc('wire'),1);g.bindVertexArray(p.vao);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,p.edges)
-   g.drawElements(g.LINES,p.indices.length*2,g.UNSIGNED_INT,0);g.disable(g.BLEND)
+   g.uniform1i(loc('wire'),1)
+   for(const p of parts){
+    if(!p.edges||p.hidden)continue
+    g.bindVertexArray(p.vao);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,p.edges)
+    g.drawElements(g.LINES,p.indices.length*2,g.UNSIGNED_INT,0)
+   }
+   g.disable(g.BLEND)
   }
  }
 }

@@ -339,7 +339,11 @@ if(params.get('pose')==='Smile'){
  setZoom(1.75)
  $('motion').checked=false
 }else if(params.get('smile')==='1'){
- setZoom(stage.clientWidth<460?1.1:1.2)
+ // A full bust view keeps the hair tips and collar visible while scrubbing.
+ if(params.has('angle')){
+  view.yaw=Math.min(180,Math.max(-180,Number(params.get('angle'))||0))*Math.PI/180
+  setZoom(1)
+ }else setZoom(stage.clientWidth<460?1.1:1.2)
  const index=params.get('frame')
  startSmile(index!==null&&Number.isFinite(+index)?Math.round(+index):null)
 }

@@ -1,7 +1,7 @@
 """Check or repair the skin binding of Mira's Joi mesh in an exported GLB.
 
-The hair and shirt share a mesh. Trace triangles from the base of the bust
-below the jaw to tell them apart, including across coincident UV seams.
+The lower hair is a separate mesh. For earlier exports, trace triangles
+from the base of the bust below the jaw, including across UV seams.
 Only the skin weights and the sparse Hair Sway displacements are writable.
 """
 import argparse
@@ -15,7 +15,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 
-def lower_regions(points, triangles):
+def lower_regions(points, triangles, separate):
     # Work in glTF metres. The plane cuts the hair free of the scalp.
     height = points[:, 1]
     below = height < 0.3295
@@ -29,7 +29,7 @@ def lower_regions(points, triangles):
     hair = below & ~trunk
     # On this bust the lowest hair tip is at 253 mm. The highest part
     # of the shirt collar is at 244 mm. Guard against a different mesh.
-    if not hair.any() or height[hair].min() < 0.25 or height[trunk].max() < 0.32:
+    if height[trunk].max() < 0.32 or (not separate and (not hair.any() or height[hair].min() < 0.25)):
         raise ValueError("Unexpected hair or torso boundaries on Joi")
     return trunk, hair
 
@@ -39,8 +39,8 @@ def smooth(a, b, value):
     return t * t * (3 - 2 * t)
 
 
-def bind(points, faces, weights, sway_indices, sway):
-    trunk, hair = lower_regions(points, faces)
+def bind(points, faces, weights, sway_indices, sway, separate):
+    trunk, hair = lower_regions(points, faces, separate)
     height, depth = points[:, 1], points[:, 2]
     # Let the back of the neck bend higher than the underside of the jaw.
     # At the collar the full transform belongs to Chest, even at the sides.
@@ -65,7 +65,7 @@ def bind(points, faces, weights, sway_indices, sway):
         raise ValueError("Shoulder vertices still respond to head or hair")
     if weights.min() < 0 or not np.allclose(weights.sum(axis=1), 1, atol=1e-6, rtol=0):
         raise ValueError("Invalid skin weights")
-    if weights[hair, :2].any() or not sway[hair[sway_indices]].any():
+    if not separate and (weights[hair, :2].any() or not sway[hair[sway_indices]].any()):
         raise ValueError("Broken hair binding")
 
 
@@ -94,9 +94,24 @@ def process(data):
         raise ValueError("Unexpected joint order")
     target = prim["targets"][mesh["extras"]["targetNames"].index("Hair Sway")]
     sparse = doc["accessors"][target["POSITION"]]["sparse"]
+    hair = next((m for m in doc["meshes"] if m["name"] == "Hair"), None)
+    if hair is not None:
+        locks, = hair["primitives"]
+        slots = locks["attributes"]
+        ids = view(doc["accessors"][slots["JOINTS_0"]], "u1", 4)
+        weights = view(doc["accessors"][slots["WEIGHTS_0"]], "<f4", 4)
+        if not (ids == np.arange(4)).all() or not (weights == [0, 0, 1, 0]).all():
+            raise ValueError("Hair must follow Head only")
+        names = hair["extras"]["targetNames"]
+        if set(names) != {"Hair Sway", "Hair Back", "Hair Left", "Hair Right"}:
+            raise ValueError("Unexpected hair controls")
+        for name, target in zip(names, locks["targets"]):
+            values = doc["accessors"][target["POSITION"]]["sparse"]["values"]
+            if not view(values, "<f4", 3).any():
+                raise ValueError(f"Empty corrective for {name}")
     bind(attr("POSITION", "<f4", 3), view(doc["accessors"][prim["indices"]], "<u4", 3),
          attr("WEIGHTS_0", "<f4", 4), view(sparse["indices"], "<u4", 1).ravel(),
-         view(sparse["values"], "<f4", 3))
+         view(sparse["values"], "<f4", 3), hair is not None)
 
 
 if __name__ == "__main__":
