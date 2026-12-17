@@ -4,6 +4,10 @@
 
 Mira has six fitted expressions and four fitted speech poses. Try **Grin** and **Laugh** to compare the cheeks, lips and jaw. Select **Neutral** to rest the face. **Intensity** blends any preset, and **Fine-tune** lets you mix individual controls. **Teeth** isolates the two dental arches.
 
+### Grin close-up
+
+Open [Grin from the front](mira-3d-studio.html?pose=Grin), [from the left](mira-3d-studio.html?pose=Grin&angle=-45) or [from the right](mira-3d-studio.html?pose=Grin&angle=45). Reduce **Intensity** to watch the upper lip settle over the teeth. The lower lip rolls inward as the corners lift. The two inner cheek surfaces shade the back of the smile. Grin keeps its 2.2° jaw opening and shares the same teeth with Laugh.
+
 ### Smile close-up
 
 Compare the [front](index.html?pose=Smile), [left cheek](index.html?pose=Smile&angle=45) and [right cheek](index.html?pose=Smile&angle=-45) at 175% zoom. The links show the full Smile pose with idle movement turned off. Drag the model to change the angle or use Intensity to watch the cheeks lift and the folds form.
@@ -72,6 +76,8 @@ The head's optional `extras.lidColor` stores vertex indices and unpremultiplied 
 The laugh also raises the cheeks, widens the nostrils and opens the jaw by 6.2°. The dental arches are fitted once at rest and remain rigid during playback.
 
 The studio and companion Blender file fade in shading along the cheek folds, eyelids and lips, with speech-dependent shadows on the teeth and tongue. The GLB stores these optional layers on the corresponding meshes under `extras.poseTint`. Each pose maps to two buffer view indices. The first contains little-endian unsigned 32-bit vertex indices. The second contains signed 8-bit RGB offsets for those vertices. Divide by 255, multiply by the pose weight and add to a unit RGB multiplier on the base vertex color in display space. Standard glTF viewers play the geometry and jaw clips without this shading.
+
+The Grin lip colour layer on Joi uses `extras.poseColor`. Each entry references a buffer view of little-endian unsigned 32-bit vertex indices and a second view of RGBA bytes. Blend the RGB over the painted skin before lighting, using alpha times the local morph weight. The studio fades this layer with the lip shape during speech. The companion Blender file drives it from the same control.
 
 ## Development
 

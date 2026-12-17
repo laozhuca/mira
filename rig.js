@@ -26,10 +26,13 @@ export async function loadRig(canvas){
   const isTooth=m.name.endsWith('teeth')
   const layers=Object.entries(m.extras?.poseTint||{}).map(([name,[index,delta]])=>
     [name,bytes(index,Uint32Array),bytes(delta,Int8Array)])
-  const closed=Object.entries(m.extras?.lidColor||{}).map(([name,[index,rgba]])=>
+  // Lip colour uses the same premultiplied vertex channel as the eyelids.
+  // Only the lip layer follows the lower-face speech mix.
+  const colors=src=>Object.entries(src||{}).map(([name,[index,rgba]])=>
    [name,bytes(index,Uint32Array),bytes(rgba,Uint8Array)])
-  const lid=closed.length?new Float32Array(base.length/3*4):null
-  return {ocular,closed,lid,layers,baseColor:layers.length?color.slice():null,moving,isTooth,baseNormal:access(a.NORMAL).slice(),base,pos:base.slice(),indices:access(p.indices),uv:access(a.TEXCOORD_0),normal:access(a.NORMAL),weights:access(a.WEIGHTS_0),targets,color,skin:i===0||m.name==='Hair',tex:images[doc.materials[p.material].pbrMetallicRoughness.baseColorTexture?.index]}
+  const closed=colors(m.extras?.lidColor),lip=colors(m.extras?.poseColor)
+  const lid=closed.length||lip.length?new Float32Array(base.length/3*4):null
+  return {ocular,closed,lip,lid,layers,baseColor:layers.length?color.slice():null,moving,isTooth,baseNormal:access(a.NORMAL).slice(),base,pos:base.slice(),indices:access(p.indices),uv:access(a.TEXCOORD_0),normal:access(a.NORMAL),weights:access(a.WEIGHTS_0),targets,color,skin:i===0||m.name==='Hair',tex:images[doc.materials[p.material].pbrMetallicRoughness.baseColorTexture?.index]}
  })
  // The separate locks use the portrait shader and the same sway dial.
  // The other hair keys follow pitch and roll in the two baked takes.
@@ -115,15 +118,16 @@ export async function loadRig(canvas){
    if(part.hidden)continue
    pos.set(base)
    if(part.lid){
-    // Rolling the lid down reveals skin above the lash bed.
+    // Eyelid and lip colour occupy separate skin regions.
     const dst=part.lid
     dst.fill(0)
-    for(const [name,ids,rgba] of part.closed){
+    for(const patches of [part.closed,part.lip])for(const [name,ids,rgba] of patches){
      let f=pose[name]||0
      if(name==='Pose Wink')f*=1-(pose['Blink L']||0)
      if(!f)continue
      for(let j=0;j<ids.length;j++){
-      const i=4*ids[j],a=f*rgba[4*j+3]/255
+      const strength=patches===part.lip?influence(name,f,pose,part,3*ids[j]):f
+      const i=4*ids[j],a=strength*rgba[4*j+3]/255
       for(let c=0;c<3;c++)dst[i+c]+=a*rgba[4*j+c]/255
       dst[i+3]+=a
      }
