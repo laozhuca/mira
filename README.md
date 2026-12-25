@@ -1,6 +1,6 @@
 # Mira 3D Studio
 
-[Studio](index.html) · [Offline HTML](mira-3d-studio.html) · [Rigged GLB](Mira-3D.glb) · [Walk Studio](https://laozhuca.github.io/mira/walk/)
+[Studio](index.html) · [Offline HTML](mira-3d-studio.html) · [Rigged GLB](Mira-3D.glb) · [Walk Studio](https://laozhuca.github.io/mira/walk/) · [Talk Studio](https://laozhuca.github.io/mira/talk/)
 
 Mira has six fitted expressions and four fitted speech poses. Try **Grin** and **Laugh** to compare the cheeks, lips and jaw. Select **Neutral** to rest the face. **Intensity** blends any preset, and **Fine-tune** lets you mix individual controls. **Teeth** isolates the two dental arches.
 

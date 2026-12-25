@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preload" href="./Mira-Talk.glb" as="fetch" crossorigin>
+<title>Mira · Joi — Talk Studio</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;overflow:hidden;height:100%;color:#30272c;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:radial-gradient(ellipse at 50% 38%,#fff9f2,#f4e7e2 62%,#e6d7d5)}body{display:flex;flex-direction:column;align-items:stretch}
+header,main,footer,nav,section,button{display:flex;align-items:center}
+header{justify-content:space-between;padding:22px 30px 0;z-index:2}header section{gap:16px}h1{margin:0;font:italic 600 31px/1 Georgia,serif;letter-spacing:-1.8px}header span{padding-left:16px;border-left:1px solid #30162240;letter-spacing:.022em;font-weight:500;color:#766569}
+button,select,input{font:inherit;color:inherit;cursor:pointer}
+button,select{background:none;border:0;border-radius:12px;padding:9px 12px;gap:8px;justify-content:center;transition:background .16s}button:hover,select:hover{background:#70404b12}button:active{transform:scale(.96)}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #a13354;outline-offset:3px}
+button[aria-pressed=true]{background:#382a30;color:white}svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+main{position:relative;flex:1;min-height:0;justify-content:center}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+.glass{background:#fffdf9cb;border:1px solid #ffffffdb;backdrop-filter:blur(14px);border-radius:18px;box-shadow:0 5px 22px #542e3710,0 1px 3px #46232910}
+nav{position:absolute;left:30px;flex-direction:column;align-items:stretch;padding:5px;gap:4px;font-size:13px}
+.tools{display:flex;gap:5px;align-items:center}.tools button{padding:9px}.tools #save{padding-inline:15px;border:1px solid #47273435;border-radius:24px}
+footer{align-self:center;width:min(720px,calc(100% - 42px));flex-direction:column;gap:14px;margin:0 0 max(18px,env(safe-area-inset-bottom));z-index:2}
+.deck{display:flex;align-items:center;width:100%;padding:10px 16px 10px 11px;gap:9px}
+#play{width:45px;height:45px;border-radius:50%;background:#382a30;color:white;flex-shrink:0}#play:hover{background:#794357}#play svg{fill:currentColor;stroke-width:.45}
+#time{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}#time span{color:#886f77}#seek{width:0;flex:1;min-width:24px;margin:0 9px;accent-color:#9f5169;height:5px}
+footer small{font-size:12px;color:#826e72;letter-spacing:.02em}.deck button:not(#play),select{padding:8px}select{font-size:13px;appearance:auto}
+#state{color:#623a49;font-weight:500;max-width:65%;text-align:center;z-index:1}#state:empty{display:none}
+#title{position:absolute;top:22px;left:32px;color:#766569;font-size:12px;font-weight:500;letter-spacing:.01em}
+@media(max-width:730px),(max-height:590px){
+ header{padding:12px 15px 0}header section{gap:9px}h1{font-size:26px}header span{padding-left:9px;font-size:12px}.tools{gap:1px}.tools #save{padding:9px;font-size:12px}#save span{display:none}
+ nav{position:static;flex-direction:row;font-size:12px;padding:3px;gap:0}nav button{padding:7px 13px}footer{width:calc(100% - 22px);gap:10px;margin-bottom:max(11px,env(safe-area-inset-bottom))}#title,footer small{display:none}
+ .deck{padding:8px;gap:4px}#play{width:37px;height:37px}#time{font-size:11px}.deck button:not(#play),select{padding:6px}#seek{margin:0 5px}select{font-size:12px}
+}
+@media(max-height:480px) and (orientation:landscape){nav{position:absolute;bottom:70px;left:14px;flex-direction:column}header{padding-top:6px}footer{width:min(620px,95%);margin-bottom:7px}.deck{padding:4px}}
+</style>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+<symbol id="iconplay" viewBox="0 0 24 24"><path d="M6 3L21 12L6 21Z"/></symbol>
+<symbol id="iconpause" viewBox="0 0 24 24"><path d="M5 4h4v16H5zM15 4h4v16h-4z"/></symbol>
+<symbol id="on" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8Q20 12 16 16M19 4Q26 12 19 20"/></symbol>
+<symbol id="off" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6l-6 6"/></symbol>
+</svg>
+<header><section><h1>Mira</h1><span>Talk Studio</span></section><div class="tools">
+<button id="bones" title="Show skeleton" aria-label="Show skeleton" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.5"/><path d="m3 8 9 2 9-2m-9 2v5m-6 7 6-7 6 7"/></svg></button>
+<button id="reset" title="Reset camera" aria-label="Reset camera"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.4 8.4 0 1 1 1.5 7"/></svg></button>
+<button id="save" title="Download animated GLB"><svg viewBox="0 0 24 24"><path d="M4 16v4h16v-4M12 3v12M7 10l5 5 5-5"/></svg>GLB</button></div></header>
+<main><canvas id="stage" aria-label="Joi talking, interactive 3D model"></canvas><div id="state" role="status">Preparing the rig…</div><div id="title">Joi &nbsp; / &nbsp; 24 fps</div>
+<nav class="glass" id="views" aria-label="Camera presets">
+<button data-shot="body" aria-pressed="true">Full body</button><button data-shot="hands" aria-pressed="false">Gesture</button><button data-shot="face" aria-pressed="false">Face</button><button data-shot="side" aria-pressed="false">Profile</button>
+</nav></main>
+<footer><section class="deck glass">
+<button id="play" title="Play with audio" aria-label="Play with audio" disabled><svg><use href="#iconplay"/></svg></button>
+<output id="time"><b>0.00</b> <span>/ 8.04 s</span></output>
+<input id="seek" type="range" min="0" max="8.0416667" step="0.0001" value="0" aria-label="Timeline">
+<button id="audio" title="Mute" aria-label="Mute"><svg><use href="#on"/></svg></button>
+<select id="speed" title="Playback speed" aria-label="Playback speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select>
+<button id="loop" title="Repeat" aria-label="Repeat" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 11V9q0-3 3-3h14m-4-4 4 4-4 4m5 3v2q0 3-3 3H4m4 4-4-4 4-4"/></svg></button>
+</section><small>Drag to orbit &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Space to play &nbsp; · &nbsp; Arrow keys to step</small></footer>
+<audio id="track" preload="auto" src="./Mira-Talk.mp3"></audio>
+
+<script defer src="./studio.js"></script>
+<!--
+The MIT License
+
+Copyright © 2010-2025 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+-->
+</html>
