@@ -2,12 +2,11 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="preload" href="./Mira-Talk.glb" as="fetch" crossorigin>
 <title>Mira · Joi — Talk Studio</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;overflow:hidden;height:100%;color:#30272c;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:radial-gradient(ellipse at 50% 38%,#fff9f2,#f4e7e2 62%,#e6d7d5)}body{display:flex;flex-direction:column;align-items:stretch}
 header,main,footer,nav,section,button{display:flex;align-items:center}
-header{justify-content:space-between;padding:22px 30px 0;z-index:2}header section{gap:16px}h1{margin:0;font:italic 600 31px/1 Georgia,serif;letter-spacing:-1.8px}header span{padding-left:16px;border-left:1px solid #30162240;letter-spacing:.022em;font-weight:500;color:#766569}
+header{justify-content:space-between;padding:22px 30px 0;z-index:2}header section{gap:16px}h1{margin:0;font:italic 600 31px/1 Georgia,serif;letter-spacing:-1.8px}header section span{padding-left:16px;border-left:1px solid #30162240;letter-spacing:.022em;font-weight:500;color:#766569}
 button,select,input{font:inherit;color:inherit;cursor:pointer}
 button,select{background:none;border:0;border-radius:12px;padding:9px 12px;gap:8px;justify-content:center;transition:background .16s}button:hover,select:hover{background:#70404b12}button:active{transform:scale(.96)}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #a13354;outline-offset:3px}
 button[aria-pressed=true]{background:#382a30;color:white}svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
@@ -24,11 +23,26 @@ footer small{font-size:12px;color:#826e72;letter-spacing:.02em}.deck button:not(
 #state{color:#623a49;font-weight:500;max-width:65%;text-align:center;z-index:1}#state:empty{display:none}
 #title{position:absolute;top:22px;left:32px;color:#766569;font-size:12px;font-weight:500;letter-spacing:.01em}
 @media(max-width:730px),(max-height:590px){
- header{padding:12px 15px 0}header section{gap:9px}h1{font-size:26px}header span{padding-left:9px;font-size:12px}.tools{gap:1px}.tools #save{padding:9px;font-size:12px}#save span{display:none}
- nav{position:static;flex-direction:row;font-size:12px;padding:3px;gap:0}nav button{padding:7px 13px}footer{width:calc(100% - 22px);gap:10px;margin-bottom:max(11px,env(safe-area-inset-bottom))}#title,footer small{display:none}
+ header{padding:12px 15px 0}header section{gap:9px}h1{font-size:26px}header section span{padding-left:8px;font-size:12px}.tools{gap:1px}.tools #save{padding:9px;font-size:12px}#save span{display:none}
+ nav{position:static;flex-direction:row;font-size:12px;padding:3px;gap:0}nav button{padding:7px clamp(4px,1.6vw,11px)}footer{width:calc(100% - 22px);gap:10px;margin-bottom:max(11px,env(safe-area-inset-bottom))}#title,footer small{display:none}
  .deck{padding:8px;gap:4px}#play{width:37px;height:37px}#time{font-size:11px}.deck button:not(#play),select{padding:6px}#seek{margin:0 5px}select{font-size:12px}
 }
 @media(max-height:480px) and (orientation:landscape){nav{position:absolute;bottom:70px;left:14px;flex-direction:column}header{padding-top:6px}footer{width:min(620px,95%);margin-bottom:7px}.deck{padding:4px}}
+@media(max-width:350px){header{padding-inline:9px}header section span{font-size:11px;padding-left:6px}.tools button{padding:6px}nav button{padding:7px 6px}#time span{display:none}}
+@media(max-height:340px) and (orientation:landscape){nav{bottom:53px}nav button{padding-block:4px}}
+header{display:grid;grid-template-columns:1fr auto 1fr;gap:8px}
+.tools{justify-self:end}
+.takes{display:flex;gap:3px;padding:4px;border-radius:24px}
+.takes a{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 16px;border-radius:22px;text-decoration:none;color:inherit;font-weight:500;white-space:nowrap}
+.takes span{font-size:11px;letter-spacing:.045em;opacity:.72;font-variant-numeric:tabular-nums}
+.takes a:hover{background:#70404b12}
+.takes [aria-current=page]{background:#382a30!important;color:#fff}
+.takes a:focus-visible{outline:2px solid #a13354;outline-offset:2px}
+#state{pointer-events:auto;text-align:center;position:relative}
+#state button{display:inline-flex;background:#fff9;margin-left:.5rem}
+@media(max-width:730px){header{grid-template-columns:1fr auto}.takes{grid-area:2 / 1 / 3 / -1;justify-self:center;font-size:13px}.takes a{padding:6px 15px}}
+@media(max-height:480px) and (min-width:550px){header{grid-template-columns:1fr auto 1fr}.takes{grid-area:auto}header section span{display:none}.takes a{padding:5px 10px}}
+@media(max-width:340px){header section span{display:none}nav button{padding-inline:5px}}
 </style>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
 <symbol id="iconplay" viewBox="0 0 24 24"><path d="M6 3L21 12L6 21Z"/></symbol>
@@ -36,13 +50,18 @@ footer small{font-size:12px;color:#826e72;letter-spacing:.02em}.deck button:not(
 <symbol id="on" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8Q20 12 16 16M19 4Q26 12 19 20"/></symbol>
 <symbol id="off" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6l-6 6"/></symbol>
 </svg>
-<header><section><h1>Mira</h1><span>Talk Studio</span></section><div class="tools">
+<header><section><h1>Mira</h1><span>Talk Studio</span></section>
+<div class="takes glass" role="group" aria-label="Movement">
+<a data-take="1" href="./"><span>01</span> Talk</a>
+<a data-take="2" href="?movement=2"><span>02</span> Gesture</a>
+</div>
+<div class="tools">
 <button id="bones" title="Show skeleton" aria-label="Show skeleton" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.5"/><path d="m3 8 9 2 9-2m-9 2v5m-6 7 6-7 6 7"/></svg></button>
 <button id="reset" title="Reset camera" aria-label="Reset camera"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.4 8.4 0 1 1 1.5 7"/></svg></button>
 <button id="save" title="Download animated GLB"><svg viewBox="0 0 24 24"><path d="M4 16v4h16v-4M12 3v12M7 10l5 5 5-5"/></svg>GLB</button></div></header>
-<main><canvas id="stage" aria-label="Joi talking, interactive 3D model"></canvas><div id="state" role="status">Preparing the rig…</div><div id="title">Joi &nbsp; / &nbsp; 24 fps</div>
+<main><canvas id="stage" aria-label="Joi talking, interactive 3D model"></canvas><div id="state" role="status">Preparing the rig…</div><div id="title">Joi &nbsp; / &nbsp; 24 fps &nbsp; / &nbsp; Frame <b id="frame">001</b></div>
 <nav class="glass" id="views" aria-label="Camera presets">
-<button data-shot="body" aria-pressed="true">Full body</button><button data-shot="hands" aria-pressed="false">Gesture</button><button data-shot="face" aria-pressed="false">Face</button><button data-shot="side" aria-pressed="false">Profile</button>
+<button data-shot="body" aria-pressed="true">Full body</button><button data-shot="hands" aria-pressed="false">Upper body</button><button data-shot="detail" aria-pressed="false" title="Follow the left hand">Hand</button><button data-shot="face" aria-pressed="false">Face</button><button data-shot="side" aria-pressed="false">Profile</button>
 </nav></main>
 <footer><section class="deck glass">
 <button id="play" title="Play with audio" aria-label="Play with audio" disabled><svg><use href="#iconplay"/></svg></button>
@@ -52,9 +71,9 @@ footer small{font-size:12px;color:#826e72;letter-spacing:.02em}.deck button:not(
 <select id="speed" title="Playback speed" aria-label="Playback speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select>
 <button id="loop" title="Repeat" aria-label="Repeat" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 11V9q0-3 3-3h14m-4-4 4 4-4 4m5 3v2q0 3-3 3H4m4 4-4-4 4-4"/></svg></button>
 </section><small>Drag to orbit &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Space to play &nbsp; · &nbsp; Arrow keys to step</small></footer>
-<audio id="track" preload="auto" src="./Mira-Talk.mp3"></audio>
+<audio id="track" preload="auto"></audio>
 
-<script defer src="./studio.js"></script>
+<script defer src="./studio.js?v=2"></script>
 <!--
 The MIT License
 
