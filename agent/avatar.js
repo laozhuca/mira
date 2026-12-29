@@ -156,6 +156,9 @@ export class Avatar {
   setRoom(name, when) { return this.rig ? this.rig.room(name, when) : Promise.resolve(); }
   setCover(f) { this.cover = f; }
   setMood(m) { this.mood = m; }
+  // A reply begins: come round to her front and frame her from the hips up.
+  // During her entrance the scene does this itself once she has arrived.
+  faceVisitor() { this.close = this.arrived ? 1 : null; this.home = true; }
   setLevel(v) { this.level = v; }
   speak(keys, clock) { this.keys = keys; this.clock = clock; }
 
@@ -251,7 +254,7 @@ export class Avatar {
     if (this.home) { view.yaw *= Math.exp(-dt * 3); view.tilt *= Math.exp(-dt * 3); }
     const body = this.bodyAt(t, this.mood === 'speaking' || talking);
     // All of her while she walks on, then closer for the conversation.
-    const arrived = this.entered && (!this.act || this.act.clip !== ENTRANCE || t - this.act.start > this.rig.clips[ENTRANCE].duration - .55);
+    const arrived = this.arrived = this.entered && (!this.act || this.act.clip !== ENTRANCE || t - this.act.start > this.rig.clips[ENTRANCE].duration - .55);
     this.framing += ((this.close ?? (arrived ? 1 : 0)) - this.framing) * (1 - Math.exp(-dt * 2.2));
     const [far, near] = this.framing < 1 ? [FULL, CLOSE] : [CLOSE, FACE], k = ease(unit(this.framing < 1 ? this.framing : this.framing - 1));
     view.target = far.target + (near.target - far.target) * k;

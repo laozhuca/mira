@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=9';
+import { Avatar } from './avatar.js?v=10';
 import { keyframes } from './lipsync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -721,6 +721,7 @@ async function send(text) {
     full = takeCues(answer).text; pending = answer;
     if (!takeCues(answer).moves.length) guessed = guessMove(text, full);
     el.textContent = full; log.scrollTop = log.scrollHeight;
+    if (full) avatar.faceVisitor();
     flush(true);
     history.push({ role: 'assistant', content: full || '…' });
     saveSession();
