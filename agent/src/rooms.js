@@ -4,6 +4,14 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // Mira's rooms: small models with the light already baked into them (COLOR_0 = sqrt(light/4):
 // red daylight, green lamplight, blue the glow of the lamps), so one model serves every hour.
 const VIEW={room:'city',kitchen:'city',bedroom:'city',backyard:'city',gym:'beach'};
+// Where the camera may go: clear of walls and tall furniture (x, z around Mira).
+const FREE={
+ room:[[-2.4,4.7],[3,4.7],[3,-1.6],[2.2,-1.75],[-1.2,-1.85],[-2.4,-.9]],
+ kitchen:[[-2.4,4.7],[3,4.7],[3,1.2],[.4,-2.2],[-2.4,-2.2]],
+ bedroom:[[-2.4,4.7],[3,4.7],[3,-.4],[.6,-1.9],[0,-2.5],[-1.4,-2.4],[-2.4,-.9]],
+ gym:[[-2.4,4.7],[3,4.7],[3,-2.1],[-2.4,-2.1]],
+ backyard:[[-5.8,6.6],[6.2,6.6],[6.2,-1.6],[2,-2.2],[-1.4,-2.2],[-5.8,.2]],
+};
 const HORIZON={city:.42,beach:.5};
 const TIMES={ // light through the windows, light from the lamps, light on Mira, sky above the view
  morning:{day:[2.15,1.75,1.42],lamp:[.45,.3,.17],mira:[1,.97,.93],power:.97,sky:0xb9c3dc},
@@ -27,8 +35,9 @@ void main(){
 export function createRooms(scene,horizonHeight){
  const day={value:new T.Vector3()},lamp={value:new T.Vector3()},mood={value:new T.Vector3(1,1,1)};
  const models=new Map(),views=new Map(),loader=new GLTFLoader(),pictures=new T.TextureLoader();
- const url=file=>new URL('./rooms/'+file,import.meta.url).href;
+ const url=file=>new URL('./rooms/'+file+(file.endsWith('.glb')?'?v=2':''),import.meta.url).href;
  const state={mira:TIMES.day.mira,power:1};
+ let free=null;
  let shown=null,wanted=0;
  // The view is a ring around the room, mirrored so it has no seam.
  const R=14,arc=R*Math.PI/2;
@@ -63,11 +72,21 @@ export function createRooms(scene,horizonHeight){
    const turn=++wanted,place=VIEW[name],[room,picture]=await Promise.all([model(name),view(place+'-'+when)]);
    if(turn!==wanted)return; // another room was chosen while this one loaded
    if(shown!==room){if(shown)scene.remove(shown);scene.add(room);shown=room}
+   free=FREE[name];
    const t=TIMES[when],h=arc*picture.image.height/picture.image.width;
    day.value.set(...t.day);lamp.value.set(...t.lamp);state.mira=t.mira;state.power=t.power;
    outside.material.map=picture;outside.material.needsUpdate=true;outside.visible=true;
    outside.scale.y=h;outside.position.y=horizonHeight+h*(.5-HORIZON[place]);
    scene.background=new T.Color(t.sky);
+  },
+  // how far the camera can go from Mira in this direction
+  reach(dx,dz){
+   let far=Infinity;
+   if(free)for(let i=0;i<free.length;i++){
+    const [ax,az]=free[i],[bx,bz]=free[(i+1)%free.length],nx=az-bz,nz=bx-ax,along=dx*nx+dz*nz,edge=ax*nx+az*nz;
+    if(along*edge>0)far=Math.min(far,edge/along);
+   }
+   return far;
   },
   mood(n){mood.value.set(...MOODS[n]);outside.material.color.setRGB(...MOODS[n])},
  };

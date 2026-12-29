@@ -12,4 +12,4 @@ Serve this folder as static files over HTTPS. The production API accepts the lao
 
 `rooms/*.glb` are the room, kitchen, bedroom, gym and backyard, built at Mira's scale; one is downloaded at a time. The furniture was made with Meshy from Gemini pictures, and Gemini painted the materials and the views outside (`rooms/view-*.jpg`). `src/rooms.py` places everything, bakes daylight and lamplight into the vertex colours with Blender (bpy) and writes the models; it reads the Gemini pictures from `img/` and the Meshy models from `mesh/`, which are not kept here. `src/rooms.js` mixes the two lights for the time of day in Los Angeles. The pictures in `bg/` only show if a 3D room can't load.
 
-The camera sits just above Mira's eyes (`CAMERA_HEIGHT` in `src/avatar-rig.js`). Dragging moves it around her.
+The camera sits just above Mira's eyes (`CAMERA_HEIGHT` in `src/avatar-rig.js`). Dragging takes it all the way around her; `FREE` in `src/rooms.js` keeps it clear of walls and furniture.

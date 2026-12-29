@@ -7,7 +7,7 @@ import { createRooms } from './rooms.js';
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>T.MathUtils.smootherstep(x,0,1);
 // Mira's eyes are 1.78 m up; the camera sits a little above them.
-const CAMERA_HEIGHT=1.9;
+const CAMERA_HEIGHT=1.9,LENS=30;
 async function model(progress){
  const response=await fetch(new URL('./rig.bin',import.meta.url));
  if(!response.ok)throw Error('Model '+response.status);
@@ -29,7 +29,7 @@ async function model(progress){
 export async function loadRig(canvas,progress){
  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
- const scene=new T.Scene(),camera=new T.PerspectiveCamera(30,1,.05,60);
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(LENS,1,.05,60);
  const {file,update}=await model(progress);
  const root=file.scene;scene.add(root);
  const view={yaw:0,tilt:0,target:.93,height:2.08,light:0};
@@ -158,10 +158,13 @@ export async function loadRig(canvas,progress){
    camera.aspect=stage.width/stage.height;
    const height=Math.max(view.height,.61/camera.aspect);
    const target=view.target;
-   const dist=height/(2*Math.tan(camera.fov*Math.PI/360));
-   // Dragging moves the camera around her, from just above her eye level.
-   const up=Math.max(-.35,Math.asin(Math.min(.9,(CAMERA_HEIGHT-target)/dist))+view.tilt);
-   camera.position.set(-dist*Math.cos(up)*Math.sin(view.yaw),Math.max(.2,target+dist*Math.sin(up)),dist*Math.cos(up)*Math.cos(view.yaw));
+   // Dragging moves the camera all the way around her, from just above her eye level. Near a wall it
+   // comes closer and the lens widens, so she keeps her size.
+   const sin=Math.sin(view.yaw),cos=Math.cos(view.yaw);
+   const dist=Math.min(height/(2*Math.tan(LENS*Math.PI/360)),rooms.reach(-sin,cos));
+   camera.fov=Math.min(62,2*Math.atan(height/(2*dist))*180/Math.PI);
+   const up=Math.max(-.06,Math.asin(Math.min(.9,(CAMERA_HEIGHT-target)/dist))+view.tilt);
+   camera.position.set(-dist*Math.cos(up)*sin,Math.min(2.6,target+dist*Math.sin(up)),dist*Math.cos(up)*cos);
    // Look nearly level and shift the picture down instead, so walls stay upright and the view stays in frame.
    const down=(camera.position.y-target)/dist,pitch=Math.asin(Math.max(-1,Math.min(1,down))),level=pitch*.65;
    camera.lookAt(0,camera.position.y-Math.tan(pitch-level)*dist*Math.cos(pitch),0);

@@ -2,7 +2,7 @@
 // by Mira's voice. The rig takes a face pose (named blend shape weights, head
 // turn/nod/roll) and a body pose from the model's clips, and draws it with WebGL2.
 // She walks on when the page is ready, then stands; she talks with her hands
-// while speaking. Scroll or double-click to see all of her or come closer.
+// while speaking. Drag to go all the way round her; pinch, scroll or double-click to zoom.
 //
 // The page drives it with the same calls as Mira's first avatar:
 //   load(onProgress)        download and set up the model
@@ -11,11 +11,11 @@
 //   setLevel(v)             loudness, for speech without timing
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=6';
+import { loadRig } from './rig.js?v=7';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
-// Camera framings: all of her, or from the hips up for talking.
-const FULL = { target: 1.0, height: 2.4 }, CLOSE = { target: 1.44, height: 1.24 };
+// Camera framings: all of her, from the hips up for talking, or her face.
+const FULL = { target: 1.0, height: 2.4 }, CLOSE = { target: 1.44, height: 1.24 }, FACE = { target: 1.74, height: 0.5 };
 const ENTRANCE = 'Elegant', FADE = 0.6;
 const ease = (x) => x * x * (3 - 2 * x);
 
@@ -81,7 +81,7 @@ export class Avatar {
     this.from = null;        // the body pose being faded out of
     this.shown = null;       // the body pose on screen
     this.entered = false;
-    this.close = null;       // null: follow the scene; 0..1: chosen by the visitor
+    this.close = null;       // null: follow the scene; 0 all of her .. 1 .. 2 her face: chosen by the visitor
     this.framing = 0;
     this.talkTurn = 0;
   }
@@ -122,19 +122,25 @@ export class Avatar {
     // In VR the headset drives the frames instead (enterVR).
     const tick = (ms) => { requestAnimationFrame(tick); if (!this.rig.inXR()) this.tick(ms); };
     requestAnimationFrame(tick);
-    // Drag to look around her and the room; the view swings back when let go.
-    const c = this.canvas, view = this.rig.view;
-    let drag = null;
-    c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); drag = [e.clientX, e.clientY, view.yaw, view.tilt]; });
+    // Drag to go all the way around her; pinch or scroll to zoom. The view stays where it is left;
+    // double-click steps through all of her, half and her face, seen from the front again.
+    const c = this.canvas, view = this.rig.view, fingers = new Map();
+    const zoom = (v) => { this.close = Math.max(0, Math.min(2, v)); };
+    const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+    c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); this.home = false; });
     c.addEventListener('pointermove', (e) => {
-      if (!drag) return;
-      view.yaw = Math.max(-1, Math.min(1, drag[2] + (e.clientX - drag[0]) * 0.008));
-      view.tilt = Math.max(-0.5, Math.min(0.5, drag[3] + (e.clientY - drag[1]) * 0.006));
+      const was = fingers.get(e.pointerId);
+      if (!was) return;
+      const before = fingers.size === 2 ? spread() : 0;
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size === 2) { zoom((this.close ?? this.framing) + Math.log2(Math.max(spread(), 1) / Math.max(before, 1)) * 1.1); return; }
+      if (fingers.size > 2) return;
+      view.yaw += (e.clientX - was[0]) * 0.008;
+      view.tilt = Math.max(-0.5, Math.min(0.5, view.tilt + (e.clientY - was[1]) * 0.006));
     });
-    c.addEventListener('lostpointercapture', () => { drag = null; });
-    this.dragging = () => !!drag;
-    c.addEventListener('wheel', (e) => { e.preventDefault(); this.close = unit((this.close ?? this.framing) - e.deltaY * 0.0012); }, { passive: false });
-    c.addEventListener('dblclick', () => { this.close = (this.close ?? this.framing) > 0.5 ? 0 : 1; });
+    c.addEventListener('lostpointercapture', (e) => { fingers.delete(e.pointerId); });
+    c.addEventListener('wheel', (e) => { e.preventDefault(); zoom((this.close ?? this.framing) - e.deltaY * 0.0012); }, { passive: false });
+    c.addEventListener('dblclick', () => { this.close = (Math.round(this.close ?? this.framing) + 1) % 3; this.home = true; });
   }
 
   // Meta Quest and other headsets: stereo 3D, one view per eye.
@@ -236,16 +242,17 @@ export class Avatar {
       for (const n of ['Blink L', 'Blink R']) pose[n] += (1 - pose[n]) * blink;
     }
 
-    // Swing the camera back in front of her after a drag.
+    // After a double-click the camera swings back to her front, the short way round.
     const view = this.rig.view;
-    if (!this.dragging()) { view.yaw *= Math.exp(-dt * 1.5); view.tilt *= Math.exp(-dt * 1.5); }
+    view.yaw -= Math.round(view.yaw / (2 * Math.PI)) * 2 * Math.PI;
+    if (this.home) { view.yaw *= Math.exp(-dt * 3); view.tilt *= Math.exp(-dt * 3); }
     const body = this.bodyAt(t, this.mood === 'speaking' || talking);
     // All of her while she walks on, then closer for the conversation.
     const arrived = this.entered && (!this.act || this.act.clip !== ENTRANCE || t - this.act.start > 4.5);
     this.framing += ((this.close ?? (arrived ? 1 : 0)) - this.framing) * (1 - Math.exp(-dt * 2.2));
-    const k = ease(unit(this.framing));
-    view.target = FULL.target + (CLOSE.target - FULL.target) * k;
-    view.height = FULL.height + (CLOSE.height - FULL.height) * k;
+    const [far, near] = this.framing < 1 ? [FULL, CLOSE] : [CLOSE, FACE], k = ease(unit(this.framing < 1 ? this.framing : this.framing - 1));
+    view.target = far.target + (near.target - far.target) * k;
+    view.height = far.height * Math.pow(near.height / far.height, k);
     this.rig.render(pose, body, this.cover);
   }
 }

@@ -68,10 +68,12 @@ def lathe(x, y, profile, tex, tint=(1, 1, 1), glow=0, n=24):
 def ball(x, y, z, r, tex='white', tint=(1, 1, 1), glow=0, n=12):
     lathe(x, y, [(r * math.sin(math.pi * k / 8), z - r * math.cos(math.pi * k / 8)) for k in range(9)], tex, tint, glow, n)
 
-def prop(name, x, y, height=None, width=None, turn=0, z=0):
+def prop(name, x, y, height=None, width=None, turn=0, z=0, lite=0):
     """a Meshy model: its front faces the visitor, turned clockwise from above by `turn` degrees"""
     old = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=f'mesh/{name}.glb')
     ob = next(o for o in bpy.data.objects if o not in old and o.type == 'MESH'); bpy.context.view_layer.update()
+    if lite:                                   # fewer triangles for pieces far from the camera
+        d = ob.modifiers.new('d', 'DECIMATE'); d.ratio = lite; bpy.context.view_layer.objects.active = ob; bpy.ops.object.modifier_apply(modifier='d')
     me = ob.data; me.transform(ob.matrix_world); ob.parent = None; ob.matrix_world = Matrix()
     P = np.empty(len(me.vertices) * 3, 'f4'); me.vertices.foreach_get('co', P); P = P.reshape(-1, 3)
     lo, hi = P.min(0), P.max(0); s = height / (hi[2] - lo[2]) if height else width / (hi[0] - lo[0])
@@ -94,7 +96,7 @@ def strip(x0, x1, y, z, watts, down=True):
     d = bpy.data.lights.new('a', 'AREA'); d.shape = 'RECTANGLE'; d.size = x1 - x0; d.size_y = .05; d.energy = watts
     o = bpy.data.objects.new('a', d); o.location = ((x0 + x1) / 2, y, z); o.rotation_euler = (0 if down else math.pi, 0, 0); C.objects.link(o); LAMPS.append(o)
 
-L, R, BACK, FRONT, H = -2.6, 3.2, 3.4, -4.6, 2.75
+L, R, BACK, FRONT, H = -2.6, 3.2, 3.4, -5.0, 2.75
 CHAR, BLACK, STEEL = (.17, .17, .19), (.03, .03, .035), (.42, .43, .45)
 W = (.9, .89, .87)
 
@@ -113,6 +115,21 @@ def shell(floor, holes, wall='concrete', tint=(1, 1, 1), backwall=None, floortin
         if h: back(x0, x1, 0, h[2]); back(x0, x1, h[3], H)
         else: back(x0, x1, 0, H)
 SPLIT = None
+
+def front(wall='concrete', tint=(1, 1, 1), plant='strelitzia', cabinet=True):
+    """the wall behind the visitor, seen when the camera goes round; light still comes in through it"""
+    n = len(parts); y = FRONT
+    quad((R, y, 0), (L - R, 0, 0), (0, 0, H), wall, tint, .12)
+    box(-1.95, -.95, y, y + .05, 0, 2.15, 'white', BLACK, .3, 'fb'); box(-1.9, -1.0, y + .05, y + .07, .01, 2.1, 'walnut', (.8, .8, .8), .12, 'fb')
+    box(-1.12, -1.09, y + .07, y + .12, .95, 1.25, 'white', (.7, .7, .7), .2)
+    if cabinet:
+        box(.2, 2.0, y, y + .4, .12, .68, 'walnut', (1, 1, 1), .1, 'f')
+        for x in (.8, 1.4): box(x - .004, x + .004, y + .4, y + .402, .14, .66, 'white', BLACK, .5)
+        box(.67, 1.53, y, y + .03, 1.22, 1.88, 'white', BLACK, .2, 'f'); quad((1.5, y + .032, 1.25), (-.8, 0, 0), (0, 0, .6), 'poster', (1, 1, 1), .1, fit=True)
+        lathe(1.75, y + .2, [(.06, .68), (.07, .72), (.03, .8), (.02, .92)], 'white', (.85, .82, .78)); lathe(1.75, y + .2, [(.13, .9), (.1, 1.1), (.01, 1.105)], 'white', (1, .8, .55), glow=1)
+        lamp(1.75, y + .36, .95, 9)
+    prop(plant, 2.65, y + .55, height=1.5, turn=160, lite=.6); strip(-2.4, 3.0, y + .12, 2.7, 30)
+    parts[n]['obj'].visible_diffuse = parts[n]['obj'].visible_shadow = False
 
 def window(x0, x1, z0, z1, bars=(), t=.05, rail=None):
     D = .14     # wall thickness, then black frame
@@ -140,6 +157,7 @@ if ROOM == 'room':
     lathe(.36, 3.1, [(.14, 0), (.14, .02), (.012, .025), (.012, 1.35)], 'white', BLACK)
     lathe(.36, 3.1, [(.02, 1.33), (.12, 1.34), (.15, 1.42), (.15, 1.62), (.12, 1.7), (.02, 1.71)], 'white', (1, .8, .55), glow=1)
     lamp(.36, 2.92, 1.5, 26); strip(.5, 3.0, 3.3, 2.7, 26); lamp(1.6, 2.6, 1.15, 5)
+    front(tint=(1, 1, 1))
 elif ROOM == 'kitchen':
     shell('pale', [(-.85, .95, 1.08, 2.15)]); window(-.85, .95, 1.08, 2.15, (.05,))
     def doors(x0, x1, z0, z1, y, n, tex='walnut', tint=(1, 1, 1)):
@@ -162,6 +180,7 @@ elif ROOM == 'kitchen':
         lathe(x, 1.6, [(.004, 1.98), (.004, H)], 'white', BLACK, n=6)
         lathe(x, 1.6, [(.12, 1.72), (.13, 1.82), (.07, 1.95), (.01, 1.98)], 'white', (1, .7, .4), glow=1); lamp(x, 1.6, 1.68, 16, .06)
     strip(1.2, 3.1, 3.2, 1.48, 16); strip(-2.5, 3.1, 2.6, 2.7, 34)
+    front(plant='snake')
 elif ROOM == 'bedroom':
     SPLIT = .45
     shell('pale', [(-1.75, .1, .35, 2.4)], backwall=lambda x: ('walnut', (1, 1, 1)) if x > .45 else ('concrete', CHAR if False else (1, 1, 1)))
@@ -178,6 +197,7 @@ elif ROOM == 'bedroom':
     prop('bed', 1.75, 2.3, width=1.75); prop('nightstand', .62, 3.05, height=1.0); prop('fiddle', -2.1, 2.6, height=1.9, turn=20)
     prop('beanbag', -1.95, 1.0, width=.95, turn=-35); poster(1.75, 1.85)
     lamp(.62, 2.8, .92, 18); lamp(.62, 3.05, 1.12, 8); strip(.5, 3.1, 3.32, 2.7, 34); lamp(-2.2, 1.9, .3, 6)
+    front(plant='fiddle')
 elif ROOM == 'gym':
     shell('oak', [(-2.2, 2.4, .05, 2.45)]); window(-2.2, 2.4, .05, 2.45, (-.67, .87))
     box(L, L + .03, -1, BACK, 0, H, 'walnut', (1, 1, 1), .12, 'lkb'); box(R - .03, R, -1, BACK, 0, H, 'walnut', (1, 1, 1), .12, 'rkb')
@@ -186,23 +206,37 @@ elif ROOM == 'gym':
     lathe(-2.15, 1.45, [(.13, 0), (.13, .02), (.14, .1), (.12, .2), (.05, .24)], 'white', BLACK)
     lathe(-2.15, 1.45, [(.06, .24), (.075, .27), (.06, .3)], 'white', BLACK)
     strip(-2.4, 3.0, 3.25, 2.7, 45); lamp(-2.2, 0, 2.4, 14); lamp(2.8, 0, 2.4, 14)
+    front(cabinet=False, plant='snake')
+    box(.2, 1.7, FRONT + .25, FRONT + .65, .4, .46, 'walnut', (1, 1, 1), .1); box(.25, .31, FRONT + .27, FRONT + .63, 0, .4, 'walnut'); box(1.59, 1.65, FRONT + .27, FRONT + .63, 0, .4, 'walnut')
 else:
-    BACK = 4.6; L, R = -2.9, 3.4
-    quad((L, FRONT, 0), (R - L, 0, 0), (0, 2.75 - FRONT, 0), 'deck', (1, 1, 1), .06)
+    BACK = 4.6; L, R, FRONT = -6.6, 7.0, -7.2        # wide enough for the camera to swing around her
+    DL, DR = -3.3, 3.8; PL, PR = -3.3, 3.8
+    quad((DL, -2.4, 0), (DR - DL, 0, 0), (0, 5.15, 0), 'deck', (1, 1, 1), .075)
+    quad((DL, FRONT, 0), (DR - DL, 0, 0), (0, -2.4 - FRONT, 0), 'deck', (1, 1, 1), .16)
+    for a, b in ((L, DL), (DR, R)): quad((a, FRONT, 0), (b - a, 0, 0), (0, 2.75 - FRONT, 0), 'concrete', (1, .98, .95), .13)
     PX0, PX1, PY0, PY1 = -1.75, .25, 2.85, 4.1                                # plunge pool with a stone rim
-    for a in ((L, PX0, 2.75, BACK), (PX1, R, 2.75, BACK), (PX0, PX1, 2.75, PY0), (PX0, PX1, PY1, BACK)): quad((a[0], a[2], 0), (a[1] - a[0], 0, 0), (0, a[3] - a[2], 0), 'concrete', (1, .98, .95), .08)
+    for a in ((L, PX0, 2.75, BACK), (PX1, R, 2.75, BACK), (PX0, PX1, 2.75, PY0), (PX0, PX1, PY1, BACK)): quad((a[0], a[2], 0), (a[1] - a[0], 0, 0), (0, a[3] - a[2], 0), 'concrete', (1, .98, .95), .1)
     quad((PX0, PY0, -.08), (PX1 - PX0, 0, 0), (0, PY1 - PY0, 0), 'pale', (.2, .72, .82), .08)
     quad((PX0, PY1, -.08), (PX1 - PX0, 0, 0), (0, 0, .08), 'concrete'); quad((PX0, PY0, -.08), (0, PY1 - PY0, 0), (0, 0, .08), 'concrete'); quad((PX1, PY1, -.08), (0, PY0 - PY1, 0), (0, 0, .08), 'concrete')
     box(L, R, BACK, BACK + .2, 0, .75, 'concrete', (1, 1, 1), .1, 'kb')
-    box(L - .2, L, FRONT, BACK + .2, 0, 1.9, 'concrete', (1, 1, 1), .12, 'b'); box(R, R + .2, FRONT, BACK + .2, 0, 1.9, 'concrete', (1, 1, 1), .12, 'b')
+    box(L - .2, L, FRONT, BACK + .2, 0, .75, 'concrete', (1, 1, 1), .16, 'b'); box(R, R + .2, FRONT, BACK + .2, 0, .75, 'concrete', (1, 1, 1), .16, 'b')
+    for x0, x1, y0, y1 in ((-6.3, -5.7, -1.6, 2.6), (6.1, 6.7, -1.6, 2.6)):      # planters along the sides
+        box(x0, x1, y0, y1, 0, .42, 'walnut', (1, .85, .7), .14, 'bt'); quad((x0 + .03, y0 + .03, .38), (x1 - x0 - .06, 0, 0), (0, y1 - y0 - .06, 0), 'white', (.1, .07, .05), .2)
+        for k, (n, h) in enumerate((('strelitzia', 1.25), ('snake', .95), ('strelitzia', 1.05), ('snake', 1.05))): prop(n, (x0 + x1) / 2, y0 + .5 + k * 1.07, height=h, turn=70 * k, z=.12, lite=.35)
     prop('lemon', -2.25, 2.3, height=1.7); prop('eggchair', .95, 3.0, height=1.95, turn=20); prop('sofa', 2.55, 1.35, width=2.1, turn=75)
-    prop('strelitzia', 1.95, 3.9, height=1.5); prop('snake', -2.35, 4.1, height=1.1); prop('strelitzia', .55, 4.25, height=1.0, turn=80)
-    for x in (L + .1, R - .1): box(x - .05, x + .05, BACK - .1, BACK, 0, 2.95, 'walnut', (1, .8, .6), .2)
-    for (x0, y0, z0), (x1, y1, z1), n in [((L + .1, BACK - .05, 2.9), (R - .1, BACK - .05, 2.9), 13), ((L + .1, BACK - .05, 2.9), (R, .5, 3.1), 14)]:
-        pts = [(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t - 1.8 * t * (1 - t)) for t in np.linspace(0, 1, 40)]
+    prop('strelitzia', 1.95, 3.9, height=1.5); prop('snake', -2.35, 4.1, height=1.1); prop('strelitzia', -4.6, 4.0, height=1.6, turn=40, lite=.5); prop('strelitzia', 5.0, 4.0, height=1.45, turn=110, lite=.5); prop('beanbag', -4.4, 1.2, width=.95, turn=-60, lite=.6); prop('strelitzia', .55, 4.25, height=1.0, turn=80)
+    for x, y in ((PL, BACK - .05), (PR, BACK - .05), (L + .15, .4), (R - .15, .4)): box(x - .05, x + .05, y - .05, y + .05, 0, 2.95, 'walnut', (1, .8, .6), .2)
+    for (x0, y0, z0), (x1, y1, z1), n in [((PL, BACK - .05, 2.9), (PR, BACK - .05, 2.9), 14), ((PL, BACK - .05, 2.9), (L + .15, .4, 2.9), 11), ((PR, BACK - .05, 2.9), (R - .15, .4, 2.9), 11)]:
+        pts = [(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t - 1.6 * t * (1 - t)) for t in np.linspace(0, 1, 40)]
         for a, b in zip(pts, pts[1:]): quad(a, Vector(b) - Vector(a), (0, 0, .012), 'white', BLACK, 9, double=True)
         for t in (np.arange(n) + .5) / n:
-            p = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t - 1.8 * t * (1 - t) - .06); ball(*p, .032, tint=(1, .78, .45), glow=1, n=8); lamp(*p, 3.2, .04)
+            p = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t - 1.6 * t * (1 - t) - .06); ball(*p, .032, tint=(1, .78, .45), glow=1, n=8); lamp(*p, 3.2, .04)
+    n = len(parts); y = FRONT                                                   # the house, behind the visitor
+    quad((R, y, 0), (L - R, 0, 0), (0, 0, 3.1), 'concrete', (1, 1, 1), .16); quad((2.6, y + .02, .05), (-5.2, 0, 0), (0, 0, 2.4), 'white', (.42, .33, .25), .2, glow=.22)
+    for x in (-2.6, -.87, .87, 2.6): box(x - .04, x + .04, y + .02, y + .1, 0, 2.5, 'white', BLACK, .4)
+    box(-2.64, 2.64, y + .02, y + .1, 2.42, 2.5, 'white', BLACK, .4); box(-3.2, 3.2, y, y + 1.1, 2.75, 2.87, 'walnut', (1, .85, .7), .16)
+    prop('strelitzia', -3.4, y + .6, height=1.6, lite=.5); prop('lemon', 3.5, y + .7, height=1.6, lite=.3); strip(-2.6, 2.6, y + .6, 2.7, 60)
+    for p in parts[n:n + 2]: p['obj'].visible_diffuse = p['obj'].visible_shadow = False
     sun = ((-.6, -.55, .9), 2.0, 1.0)
 
 # ---- light
@@ -232,10 +266,16 @@ sky.inputs[1].default_value = 0; so.hide_render = True
 for o in LAMPS: o.hide_render = False
 night = bake()
 
-DAY, NIGHT = (.6, 5) if ROOM == 'backyard' else (1, 1) if ROOM == 'gym' else (1.35, 1)
+DAY, NIGHT = (.6, 9) if ROOM == 'backyard' else (1, 1) if ROOM == 'gym' else (1.35, 1)
 day, night = [d * DAY for d in day], [g * NIGHT for g in night]
 
+if ROOM != 'backyard':      # the open front lets in too much light near the door: soften it there
+    for k, p in enumerate(parts):
+        me = p['obj'].data; P = np.empty(len(me.vertices) * 3, 'f4'); me.vertices.foreach_get('co', P); w = np.clip((-P[1::3] - .2) / 2, 0, 1)
+        day[k] = day[k] * (1 - w) + .5 * np.tanh(day[k] / .62) * w
+
 # ---- write: one primitive per texture + tint, no normals (the page shows the baked light)
+SPAN = 8 if ROOM == 'backyard' else 6
 groups = {}
 for p, d, g in zip(parts, day, night):
     me = p['obj'].data; me.calc_loop_triangles(); nl = len(me.loops)
@@ -250,7 +290,7 @@ for p, d, g in zip(parts, day, night):
     t = uv.reshape(-1, 2)[first]; G['P'].append(np.column_stack([P[v, 0], P[v, 2], -P[v, 1]])); G['U'].append(np.column_stack([t[:, 0], 1 - t[:, 1]]))
     G['C'].append(col); G['I'].append(inv.ravel()[tri] + G['n']); G['n'] += len(v)
 B = bytearray(); doc = dict(asset=dict(version='2.0'), extensionsUsed=['KHR_mesh_quantization'], extensionsRequired=['KHR_mesh_quantization'], scene=0, scenes=[dict(nodes=[0])],
-    nodes=[dict(mesh=0, name=ROOM, scale=[6, 6, 6])], meshes=[dict(primitives=[])], materials=[], textures=[], images=[], samplers=[dict(wrapS=10497, wrapT=10497, magFilter=9729, minFilter=9987)], accessors=[], bufferViews=[])
+    nodes=[dict(mesh=0, name=ROOM, scale=[SPAN] * 3)], meshes=[dict(primitives=[])], materials=[], textures=[], images=[], samplers=[dict(wrapS=10497, wrapT=10497, magFilter=9729, minFilter=9987)], accessors=[], bufferViews=[])
 def view(b, target=None, stride=None):
     while len(B) % 4: B.append(0)
     v = dict(buffer=0, byteOffset=len(B), byteLength=len(b)); B.extend(b)
@@ -270,8 +310,8 @@ for (tex, tint, double), G in groups.items():
         else: im = im.resize((s, s), Image.LANCZOS)
         b = io.BytesIO(); im.save(b, 'JPEG', quality=84); doc['images'].append(dict(bufferView=view(b.getvalue()), mimeType='image/jpeg')); doc['textures'].append(dict(source=len(doc['images']) - 1, sampler=0)); images[tex] = len(doc['textures']) - 1
     doc['materials'].append(dict(name=tex, doubleSided=double, pbrMetallicRoughness=dict(baseColorTexture=dict(index=images[tex]), baseColorFactor=[*map(float, tint), 1], metallicFactor=0)))
-    P = np.concatenate(G['P']); assert abs(P).max() < 6
-    P = np.column_stack([np.round(P / 6 * 32767), np.zeros(len(P))]).astype('<i2'); I = np.concatenate(G['I']); c = np.concatenate(G['C'])
+    P = np.concatenate(G['P']); assert abs(P).max() < SPAN
+    P = np.column_stack([np.round(P / SPAN * 32767), np.zeros(len(P))]).astype('<i2'); I = np.concatenate(G['I']); c = np.concatenate(G['C'])
     c[:, :2] = np.sqrt(np.clip(c[:, :2], 0, 4) / 4); c = np.column_stack([np.round(np.clip(c, 0, 1) * 255), np.full(len(c), 255)]).astype('u1')
     I = I.astype('<u2') if G['n'] < 65536 else I.astype('<u4')
     doc['meshes'][0]['primitives'].append(dict(attributes=dict(POSITION=acc(P, 5122, 'VEC3', 34962, True, 8, True), TEXCOORD_0=acc(np.concatenate(G['U']).astype('<f4'), 5126, 'VEC2', 34962), COLOR_0=acc(c, 5121, 'VEC4', 34962, True)),
