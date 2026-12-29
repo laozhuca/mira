@@ -1,0 +1,74 @@
+import * as T from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+// Mira's rooms: small models with the light already baked into them (COLOR_0 = sqrt(light/4):
+// red daylight, green lamplight, blue the glow of the lamps), so one model serves every hour.
+const VIEW={room:'city',kitchen:'city',bedroom:'city',backyard:'city',gym:'beach'};
+const HORIZON={city:.42,beach:.5};
+const TIMES={ // light through the windows, light from the lamps, light on Mira, sky above the view
+ morning:{day:[2.15,1.75,1.42],lamp:[.45,.3,.17],mira:[1,.97,.93],power:.97,sky:0xb9c3dc},
+ day:{day:[1.95,1.98,2.02],lamp:[.12,.09,.06],mira:[1,1,1],power:1,sky:0x6db3e6},
+ twilight:{day:[.62,.45,.6],lamp:[1.75,1.15,.68],mira:[1,.93,.93],power:.88,sky:0x4d4f86},
+ night:{day:[.1,.14,.27],lamp:[1.9,1.26,.76],mira:[1,.94,.9],power:.78,sky:0x062a55},
+};
+const MOODS=[[1,1,1],[1.1,1,.86],[.62,.64,.78]]; // the page's studio, warm and night lighting
+const vertex=`
+attribute vec4 color;varying vec2 vUv;varying vec3 vLight;
+void main(){vUv=uv;vLight=vec3(color.rg*color.rg*4.,color.b);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+const fragment=`
+uniform sampler2D map;uniform vec3 tint,day,lamp,mood;varying vec2 vUv;varying vec3 vLight;
+void main(){
+ vec3 c=texture2D(map,vUv).rgb*tint*(vLight.r*day+vLight.g*lamp+vLight.b*(.25+lamp*1.3))*mood;
+ c=mix(c,1.-.45*exp(-(c-.55)/.45),step(.55,c)); // soft highlights
+ gl_FragColor=vec4(c,1.);
+ #include <colorspace_fragment>
+}`;
+
+export function createRooms(scene,horizonHeight){
+ const day={value:new T.Vector3()},lamp={value:new T.Vector3()},mood={value:new T.Vector3(1,1,1)};
+ const models=new Map(),views=new Map(),loader=new GLTFLoader(),pictures=new T.TextureLoader();
+ const url=file=>new URL('./rooms/'+file,import.meta.url).href;
+ const state={mira:TIMES.day.mira,power:1};
+ let shown=null,wanted=0;
+ // The view is a ring around the room, mirrored so it has no seam.
+ const R=14,arc=R*Math.PI/2;
+ const outside=new T.Mesh(new T.CylinderGeometry(R,R,1,72,1,true),new T.MeshBasicMaterial({side:T.BackSide,toneMapped:false}));
+ outside.visible=false;scene.add(outside);
+ function model(name){
+  if(!models.has(name)){
+   const p=loader.loadAsync(url(name+'.glb')).then(({scene:g})=>{
+    g.traverse(o=>{
+     if(!o.isMesh)return;
+     const m=o.material;m.map.anisotropy=4;
+     o.material=new T.ShaderMaterial({uniforms:{map:{value:m.map},tint:{value:m.color},day,lamp,mood},vertexShader:vertex,fragmentShader:fragment,side:m.side});
+    });
+    return g;
+   });
+   p.catch(()=>models.delete(name));models.set(name,p);
+  }
+  return models.get(name);
+ }
+ function view(name){
+  if(!views.has(name)){
+   const p=pictures.loadAsync(url('view-'+name+'.jpg')).then(t=>{
+    t.colorSpace=T.SRGBColorSpace;t.wrapS=T.MirroredRepeatWrapping;t.repeat.x=-4;t.offset.x=2.5;return t;
+   });
+   p.catch(()=>views.delete(name));views.set(name,p);
+  }
+  return views.get(name);
+ }
+ return {
+  state,
+  async show(name,when){
+   const turn=++wanted,place=VIEW[name],[room,picture]=await Promise.all([model(name),view(place+'-'+when)]);
+   if(turn!==wanted)return; // another room was chosen while this one loaded
+   if(shown!==room){if(shown)scene.remove(shown);scene.add(room);shown=room}
+   const t=TIMES[when],h=arc*picture.image.height/picture.image.width;
+   day.value.set(...t.day);lamp.value.set(...t.lamp);state.mira=t.mira;state.power=t.power;
+   outside.material.map=picture;outside.material.needsUpdate=true;outside.visible=true;
+   outside.scale.y=h;outside.position.y=horizonHeight+h*(.5-HORIZON[place]);
+   scene.background=new T.Color(t.sky);
+  },
+  mood(n){mood.value.set(...MOODS[n]);outside.material.color.setRGB(...MOODS[n])},
+ };
+}

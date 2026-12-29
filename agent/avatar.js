@@ -11,11 +11,11 @@
 //   setLevel(v)             loudness, for speech without timing
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=4';
+import { loadRig } from './rig.js?v=5';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, or from the hips up for talking.
-const FULL = { target: 0.9, height: 2.05 }, CLOSE = { target: 1.39, height: 1.14 };
+const FULL = { target: 1.0, height: 2.4 }, CLOSE = { target: 1.44, height: 1.24 };
 const ENTRANCE = 'Elegant', FADE = 0.6;
 const ease = (x) => x * x * (3 - 2 * x);
 
@@ -122,13 +122,13 @@ export class Avatar {
     // In VR the headset drives the frames instead (enterVR).
     const tick = (ms) => { requestAnimationFrame(tick); if (!this.rig.inXR()) this.tick(ms); };
     requestAnimationFrame(tick);
-    // Drag to look around her; she turns back when let go.
+    // Drag to look around her and the room; the view swings back when let go.
     const c = this.canvas, view = this.rig.view;
     let drag = null;
     c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); drag = [e.clientX, e.clientY, view.yaw, view.tilt]; });
     c.addEventListener('pointermove', (e) => {
       if (!drag) return;
-      view.yaw = Math.max(-1.4, Math.min(1.4, drag[2] + (e.clientX - drag[0]) * 0.008));
+      view.yaw = Math.max(-1, Math.min(1, drag[2] + (e.clientX - drag[0]) * 0.008));
       view.tilt = Math.max(-0.5, Math.min(0.5, drag[3] + (e.clientY - drag[1]) * 0.006));
     });
     c.addEventListener('lostpointercapture', () => { drag = null; });
@@ -143,6 +143,8 @@ export class Avatar {
   enterVR(onEnd) { return this.rig.enterXR((ms) => this.tick(ms), onEnd); }
   exitVR() { this.rig?.exitXR(); }
 
+  // The 3D room around her: its name and the time of day.
+  setRoom(name, when) { return this.rig ? this.rig.room(name, when) : Promise.resolve(); }
   setCover(f) { this.cover = f; }
   setMood(m) { this.mood = m; }
   setLevel(v) { this.level = v; }
@@ -234,7 +236,7 @@ export class Avatar {
       for (const n of ['Blink L', 'Blink R']) pose[n] += (1 - pose[n]) * blink;
     }
 
-    // Turn back to face the visitor after a drag.
+    // Swing the camera back in front of her after a drag.
     const view = this.rig.view;
     if (!this.dragging()) { view.yaw *= Math.exp(-dt * 1.5); view.tilt *= Math.exp(-dt * 1.5); }
     const body = this.bodyAt(t, this.mood === 'speaking' || talking);

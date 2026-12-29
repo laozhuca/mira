@@ -2,9 +2,12 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { unpack, sparseLoader, sparseUpdates } from './packed.js';
+import { createRooms } from './rooms.js';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>T.MathUtils.smootherstep(x,0,1);
+// Mira's eyes are 1.72 m up; the camera sits a little above them.
+const CAMERA_HEIGHT=1.84;
 async function model(progress){
  const response=await fetch(new URL('./rig.bin',import.meta.url));
  if(!response.ok)throw Error('Model '+response.status);
@@ -26,18 +29,36 @@ async function model(progress){
 export async function loadRig(canvas,progress){
  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
- const scene=new T.Scene(),camera=new T.PerspectiveCamera(22,1,.035,40);
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(30,1,.05,60);
  const {file,update}=await model(progress);
  const root=file.scene;scene.add(root);
  const view={yaw:0,tilt:0,target:.93,height:2.08,light:0};
  const fill=new T.HemisphereLight(0xfff5f1,0xebddff,1.75);
  const key=new T.DirectionalLight(0xffeee2,1.95),rim=new T.DirectionalLight(0xfff2da,2.25);
  key.position.set(-3,5,4);rim.position.set(2,3,-3);scene.add(key,fill,rim);
+ const rooms=createRooms(scene,1);
+ // Mira's shadow on the floor of the room, following her as she walks in.
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+ const above=new T.DirectionalLight(0xffffff,.0001); // only for the shadow: high and a little behind her, like the windows
+ above.castShadow=true;above.shadow.mapSize.set(1024,1024);above.shadow.radius=9;above.shadow.bias=-.0005;
+ Object.assign(above.shadow.camera,{left:-1.6,right:1.6,top:1.8,bottom:-1.8,near:1,far:12});
+ scene.add(above,above.target);
+ const floor=new T.Mesh(new T.PlaneGeometry(5,5),new T.ShadowMaterial({opacity:.3,depthWrite:false}));
+ floor.rotation.x=-Math.PI/2;floor.position.y=.016;floor.receiveShadow=true;scene.add(floor);
+ // and the soft dark patch right under her feet
+ const dot=document.createElement('canvas');dot.width=dot.height=64;
+ const paint=dot.getContext('2d'),fade=paint.createRadialGradient(32,32,0,32,32,32);
+ fade.addColorStop(0,'rgba(0,0,0,.6)');fade.addColorStop(.45,'rgba(0,0,0,.28)');fade.addColorStop(1,'rgba(0,0,0,0)');
+ paint.fillStyle=fade;paint.fillRect(0,0,64,64);
+ const contact=[0,1].map(()=>{
+  const m=new T.Mesh(new T.PlaneGeometry(.3,.36),new T.MeshBasicMaterial({map:new T.CanvasTexture(dot),transparent:true,depthWrite:false}));
+  m.rotation.x=-Math.PI/2;m.position.y=.018;scene.add(m);return m;
+ });
  const face=[],names=new Set(),nodes={};
  root.traverse(o=>{
   nodes[o.name]=o;
   if(!o.isMesh)return;
-  o.frustumCulled=false;
+  o.frustumCulled=false;o.castShadow=true;
   if(o.name.startsWith('Wear_Sage_Tier')){o.renderOrder=5-Number(o.name.slice(-1));o.material.opacity=Math.max(.78,o.material.opacity)}
   if(o.material.metalness>.4)o.material.metalness=.28;
   if(o.name==='Midnight'){o.material.side=T.FrontSide;o.material.normalScale.multiplyScalar(.8)}
@@ -70,14 +91,15 @@ export async function loadRig(canvas,progress){
  for(const bone of [head,spine,nodes.mixamorigLeftArm,nodes.mixamorigRightArm,nodes.mixamorigLeftForeArm,nodes.mixamorigRightForeArm])base.set(bone,bone.quaternion.clone());
  const sample=(clip,t)=>({entry:clip==='Elegant'?t:5,talk:clip==='Talk'?1:clip==='Gesture'?-1:0,t});
  const mix=(a,b,f)=>({...b,talk:a.talk+(b.talk-a.talk)*f,entry:Math.min(5,a.entry+(b.entry-a.entry)*f)});
- let lastLight=-1,session=null;
+ let lastLight=-1,lastRoom=null,session=null;
  function render(pose,body){
   const t=body.entry,walk=1-ease((t-3.15)/1.15),clock=performance.now()/1000;
   for(const [bone,rot] of base)bone.quaternion.copy(rot);
   for(const apply of tracks)apply(Math.min(t,4.3),walk);
   const away=1-ease(t/4.1);
   root.position.set(-1.14*away,0,-1.95*away);
-  root.rotation.y=(.53*(1-ease((t-2.5)/1.6)))+view.yaw;
+  root.rotation.y=.53*(1-ease((t-2.5)/1.6));
+  above.position.set(root.position.x-.9,6,root.position.z-1.5);above.target.position.set(root.position.x,.4,root.position.z);floor.position.x=root.position.x;floor.position.z=root.position.z;
   head.quaternion.multiply(q.setFromEuler(euler.set(pose.nod,pose.turn-.19*away,pose.roll)));
   spine.rotation.x+=pose.breath*.012;
   spine.rotation.y+=.035*Math.sin(clock*1.6)*Math.abs(body.talk);
@@ -95,24 +117,41 @@ export async function loadRig(canvas,progress){
    mesh.morphTargetInfluences[index]=value;
   }
   update();
-  if(view.light!==lastLight){
-   lastLight=view.light;fill.intensity=[1.72,1.6,1.1][view.light];
+  root.updateMatrixWorld(true);
+  ['Left','Right'].forEach((side,i)=>{
+   nodes['mixamorig'+side+'ToeBase'].getWorldPosition(vec);
+   contact[i].position.x=vec.x;contact[i].position.z=vec.z;
+   contact[i].material.opacity=clamp(1.15-vec.y/.16);
+  });
+  const {mira,power}=rooms.state;
+  if(view.light!==lastLight||mira!==lastRoom){
+   lastLight=view.light;lastRoom=mira;rooms.mood(view.light);
+   fill.intensity=[1.72,1.6,1.1][view.light]*power;key.intensity=1.95*power;fill.color.setHex(0xfff5f1);
    key.color.setHex([0xfff2ec,0xffc59a,0xc4d2ff][view.light]);
    rim.color.setHex([0xfff1de,0xffcf92,0xaaa4ff][view.light]);
+   for(const l of [key,fill]){l.color.r*=mira[0];l.color.g*=mira[1];l.color.b*=mira[2]}
   }
   if(!session){
    const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
    if(canvas.width!==Math.floor(w*renderer.getPixelRatio())||canvas.height!==Math.floor(h*renderer.getPixelRatio()))renderer.setSize(w,h,false);
-   camera.aspect=w/h;camera.updateProjectionMatrix();
+   // The room fills the window; Mira stands in the middle of the stage beside the chat panel.
+   const page=canvas.getBoundingClientRect(),stage=canvas.parentElement.getBoundingClientRect();
+   camera.aspect=stage.width/stage.height;
    const height=Math.max(view.height,.61/camera.aspect);
    const target=view.target;
    const dist=height/(2*Math.tan(camera.fov*Math.PI/360));
-   camera.position.set(0,target+dist*Math.sin(view.tilt),dist*Math.cos(view.tilt));
-   camera.lookAt(0,target,0);
+   // Dragging moves the camera around her, from just above her eye level.
+   const up=Math.max(-.35,Math.asin(Math.min(.9,(CAMERA_HEIGHT-target)/dist))+view.tilt);
+   camera.position.set(-dist*Math.cos(up)*Math.sin(view.yaw),Math.max(.2,target+dist*Math.sin(up)),dist*Math.cos(up)*Math.cos(view.yaw));
+   // Look nearly level and shift the picture down instead, so walls stay upright and the view stays in frame.
+   const down=(camera.position.y-target)/dist,pitch=Math.asin(Math.max(-1,Math.min(1,down))),level=pitch*.65;
+   camera.lookAt(0,camera.position.y-Math.tan(pitch-level)*dist*Math.cos(pitch),0);
+   const shift=Math.tan(level)/(2*Math.tan(camera.fov*Math.PI/360))*stage.height;
+   camera.setViewOffset(stage.width,stage.height,page.left-stage.left,page.top-stage.top+shift,page.width,page.height);
   }
   renderer.render(scene,camera);
  }
- const rig={view,names:[...names],render,sample,mix,clips:{Elegant:{duration:4.65},Talk:{duration:5},Gesture:{duration:5}},inXR:()=>!!session};
+ const rig={view,room:rooms.show,names:[...names],render,sample,mix,clips:{Elegant:{duration:4.65},Talk:{duration:5},Gesture:{duration:5}},inXR:()=>!!session};
  if(navigator.xr){
   rig.enterXR=async(tick,end)=>{
    const xr=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});

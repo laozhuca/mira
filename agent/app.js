@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=5';
+import { Avatar } from './avatar.js?v=6';
 import { keyframes } from './lipsync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -65,8 +65,8 @@ function setLight(n) {
 $('light').onclick = () => setLight((light + 1) % LIGHTS.length);
 setLight(light);
 
-// Background behind Mira: her room, kitchen, bedroom, gym or backyard (kept in this browser),
-// shown in the morning, day, twilight or night version for the time in Los Angeles right now.
+// The 3D place Mira is in: her room, kitchen, bedroom, gym or backyard (kept in this browser),
+// lit for the morning, day, twilight or night version for the time in Los Angeles right now.
 const SCENES = ['room', 'kitchen', 'bedroom', 'gym', 'backyard'];
 // Rough LA sunrise and sunset by month, in local clock hours (daylight saving included).
 const SUNRISE = [6.95, 6.75, 7.1, 6.5, 6.0, 5.7, 5.85, 6.25, 6.65, 7.0, 6.45, 6.85];
@@ -82,14 +82,16 @@ function laTime() {
   if (hour >= set - 0.5 && hour < set + 1) return 'twilight';
   return 'night';
 }
+let shownRoom = '';
 let scene = Math.max(0, SCENES.indexOf(localStorage.getItem('mira-agent-scene')));
 function showBackground() {
   const name = SCENES[scene], when = laTime(), src = `bg/${name}-${when}.jpg`;
   const bg = $('bg');
-  if (!bg.src.endsWith(src)) {
-    const next = new Image();  // load first so the old picture stays until the new one is ready
-    next.onload = () => { bg.src = src; };
-    next.src = src;
+  const picture = () => { if (!bg.src.endsWith(src)) bg.src = src; bg.hidden = false; };
+  // The flat picture only shows if a 3D room can't load.
+  if (avatar.rig && shownRoom !== src) {
+    shownRoom = src;
+    avatar.setRoom(name, when).then(() => { bg.hidden = true; }, (e) => { console.error(e); shownRoom = ''; if (!bg.hidden) picture(); });
   }
   $('scene').title = `Background: ${name} (${when} in LA)`;
   $('scene').setAttribute('aria-label', `Change background (${name}, ${when})`);
@@ -119,7 +121,11 @@ $('vr').onclick = async () => {
 };
 
 avatar.load((f) => { loadState.avatar = f; showLoad(); })
-  .then(() => { setLight(light); avatar.rig.view.backdrop = $('bg'); loadState.avatar = 1; loadState.avatarDone = true; showLoad(); showVR(); })
+  .then(async () => {
+    setLight(light);
+    const name = SCENES[scene], when = laTime();
+    await avatar.setRoom(name, when).then(() => { shownRoom = `bg/${name}-${when}.jpg`; $('bg').hidden = true; }, (e) => { console.error(e); shownRoom = ''; });
+    loadState.avatar = 1; loadState.avatarDone = true; showLoad(); showVR(); })
   .catch((e) => {
     console.error(e);
     $('loadtext').textContent = "Mira's avatar couldn't load. Please reload the page.";
