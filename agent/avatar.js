@@ -11,7 +11,7 @@
 //   setLevel(v)             loudness, for speech without timing
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=7';
+import { loadRig } from './rig.js?v=8';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, from the hips up for talking, or her face.
@@ -106,10 +106,13 @@ export class Avatar {
     if (!this.entered) return rig.sample(ENTRANCE, 0);
     const act = this.act, age = act ? t - act.start : 0;
     const talking = act && act.clip !== ENTRANCE;
-    // The entrance finishes its walk before she starts gesturing.
-    if (speaking && !talking && (!act || age > 3.5)) this.play(this.talkTurn++ % 2 ? 'Gesture' : 'Talk', t);
-    else if (talking && !speaking) this.play(null, t);
-    else if (act && age > rig.clips[act.clip].duration) this.play(speaking ? (this.talkTurn++ % 2 ? 'Gesture' : 'Talk') : null, t);
+    // Let the landing finish even if voice playback starts during approach.
+    if (speaking) this.lastVoice = t;
+    const active = speaking || (talking && t - this.lastVoice < .22);
+    if (!act || age >= rig.clips[act.clip].duration) {
+      if (active) this.play(['34','37','35','36'][this.talkTurn++ % 4], t);
+      else if (act) this.play(null, t);
+    } else if (talking && !active) this.play(null, t);
     let pose = this.act ? rig.sample(this.act.clip, t - this.act.start) : rig.sample('Idle', 0);
     const w = (t - this.changed) / FADE;
     if (this.from && w < 1) pose = rig.mix(this.from, pose, ease(unit(w)));
@@ -248,7 +251,7 @@ export class Avatar {
     if (this.home) { view.yaw *= Math.exp(-dt * 3); view.tilt *= Math.exp(-dt * 3); }
     const body = this.bodyAt(t, this.mood === 'speaking' || talking);
     // All of her while she walks on, then closer for the conversation.
-    const arrived = this.entered && (!this.act || this.act.clip !== ENTRANCE || t - this.act.start > 4.5);
+    const arrived = this.entered && (!this.act || this.act.clip !== ENTRANCE || t - this.act.start > this.rig.clips[ENTRANCE].duration - .55);
     this.framing += ((this.close ?? (arrived ? 1 : 0)) - this.framing) * (1 - Math.exp(-dt * 2.2));
     const [far, near] = this.framing < 1 ? [FULL, CLOSE] : [CLOSE, FACE], k = ease(unit(this.framing < 1 ? this.framing : this.framing - 1));
     view.target = far.target + (near.target - far.target) * k;

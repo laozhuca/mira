@@ -1,3 +1,4 @@
+import { motion } from './motion.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
@@ -106,27 +107,19 @@ export async function loadRig(canvas,progress){
  const axis=new T.Vector3(...jaw.userData.hingeAxis).normalize();
  const base=new Map();
  for(const bone of [head,spine,nodes.mixamorigLeftArm,nodes.mixamorigRightArm,nodes.mixamorigLeftForeArm,nodes.mixamorigRightForeArm])base.set(bone,bone.quaternion.clone());
- const sample=(clip,t)=>({entry:clip==='Elegant'?t:5,talk:clip==='Talk'?1:clip==='Gesture'?-1:0,t});
- const mix=(a,b,f)=>({...b,talk:a.talk+(b.talk-a.talk)*f,entry:Math.min(5,a.entry+(b.entry-a.entry)*f)});
+ const performanceRig=motion(nodes,period);
+ const {sample,mix,clips}=performanceRig;
  let lastLight=-1,lastRoom=null,session=null;
  function render(pose,body){
-  const t=body.entry,walk=1-ease((t-3.15)/1.15),clock=performance.now()/1000;
+  const t=body.entry,walk=1-ease((t-period-.54)/1.7);
   for(const [bone,rot] of base)bone.quaternion.copy(rot);
-  for(const apply of tracks)apply(Math.min(t,4.3),walk);
-  const away=1-ease(t/4.1);
-  root.position.set(-1.14*away,0,-1.95*away);
-  root.rotation.y=.53*(1-ease((t-2.5)/1.6));
-  above.position.set(root.position.x-.9,6,root.position.z-1.5);above.target.position.set(root.position.x,.4,root.position.z);floor.position.x=root.position.x;floor.position.z=root.position.z;
+  for(const apply of tracks)apply(t,walk);
+  const away=performanceRig.apply(body,root);
+  const center=nodes.mixamorigHips.position.clone().applyQuaternion(root.quaternion);
+  above.position.set(center.x-.9,6,center.z-1.5);above.target.position.set(center.x,.4,center.z);
+  floor.position.x=center.x;floor.position.z=center.z;
   head.quaternion.multiply(q.setFromEuler(euler.set(pose.nod,pose.turn-.19*away,pose.roll)));
   spine.rotation.x+=pose.breath*.012;
-  spine.rotation.y+=.035*Math.sin(clock*1.6)*Math.abs(body.talk);
-  for(const side of ['Left','Right']){
-   const sign=side==='Left'?1:-1;
-   const beat=.5+.5*Math.sin(clock*3.1+sign*.7);
-   const gesture=Math.max(0,sign*body.talk)*(.24+.36*beat);
-   nodes['mixamorig'+side+'Arm'].rotation.x+=.09*gesture;
-   nodes['mixamorig'+side+'ForeArm'].rotation.x+=gesture;
-  }
   jaw.quaternion.setFromAxisAngle(axis,(pose['Jaw Open']||0)*Math.PI/15);
   for(const [mesh,pairs] of face)for(const [name,index] of pairs){
    let value=pose[name]||0;
@@ -173,7 +166,7 @@ export async function loadRig(canvas,progress){
   }
   renderer.render(scene,camera);
  }
- const rig={view,room:rooms.show,names:[...names],render,sample,mix,clips:{Elegant:{duration:4.65},Talk:{duration:5},Gesture:{duration:5}},inXR:()=>!!session};
+ const rig={view,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
  if(navigator.xr){
   rig.enterXR=async(tick,end)=>{
    const xr=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});

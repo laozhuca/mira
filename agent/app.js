@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=8';
+import { Avatar } from './avatar.js?v=9';
 import { keyframes } from './lipsync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,8 +45,8 @@ function showLoad() {
   if (loadState.avatarDone && loadState.voiceDone) {
     $('loadbar').style.width = '100%';
     $('loader').classList.add('done');
-    if (!avatar.entered) avatar.enter();
     showWelcome();
+    if (!avatar.entered && !welcome.open) avatar.enter();
     setTimeout(() => $('loader')?.remove(), 700);
   }
 }
@@ -877,6 +877,9 @@ function showWelcome() {
   welcome.showModal();
   try { localStorage.setItem(welcomeKey, 'seen'); } catch {}
 }
+welcome.addEventListener('close', () => {
+  if (!avatar.entered && loadState.avatarDone && loadState.voiceDone) avatar.enter();
+});
 $('welcomeGuest').onclick = () => welcome.close();
 $('privacylink').onclick = () => $('privacy').showModal();
 function showChat(turns) {
