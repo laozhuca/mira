@@ -14,8 +14,8 @@
 import { loadRig } from './rig.js?v=8';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
-// Camera framings: all of her, from the hips up for talking, or her face.
-const FULL = { target: 1.0, height: 2.4 }, CLOSE = { target: 1.44, height: 1.24 }, FACE = { target: 1.74, height: 0.5 };
+// Camera framings: all of her, her upper body for talking, or her face.
+const FULL = { target: 1.0, height: 2.4 }, CLOSE = { target: 1.6, height: 0.8 }, FACE = { target: 1.74, height: 0.5 };
 const ENTRANCE = 'Elegant', FADE = 0.6;
 const ease = (x) => x * x * (3 - 2 * x);
 
@@ -156,7 +156,7 @@ export class Avatar {
   setRoom(name, when) { return this.rig ? this.rig.room(name, when) : Promise.resolve(); }
   setCover(f) { this.cover = f; }
   setMood(m) { this.mood = m; }
-  // A reply begins: come round to her front and frame her from the hips up.
+  // A reply begins: come round to her front and frame her upper body.
   // During her entrance the scene does this itself once she has arrived.
   faceVisitor() { this.close = this.arrived ? 1 : null; this.home = true; }
   setLevel(v) { this.level = v; }
