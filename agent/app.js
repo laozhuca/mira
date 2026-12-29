@@ -451,8 +451,8 @@ class Speaker {
     return this.ctx.decodeAudioData(await r.arrayBuffer());
   }
 
-  // Audio for each sentence starts generating as soon as the sentence is
-  // queued, so the next one is ready while the current one plays.
+  // Audio is made a few sentences ahead (prepare), so the next one is ready
+  // while the current one plays.
   // moves: gestures to make as the sentence starts (see avatar.gesture).
   say(text, moves = []) {
     // Long sentences go in shorter pieces (see splitForVoice), each played as
@@ -467,11 +467,29 @@ class Speaker {
   }
 
   sayPart(text, moves) {
+    this.queue.push({ text, audio: null, moves, native: voiceMode === 'phone', start: () => this.makeAudio(text) });
+    if (!this.busy) this.next(); else this.prepare();
+  }
+
+  // Audio for the next few sentences only: asking for a whole story at once
+  // would run into the voice service's limits, and sentences would go silent.
+  prepare() {
+    for (const item of this.queue.slice(0, 3)) { item.audio ||= item.start?.(); item.start = null; }
+  }
+
+  makeAudio(text) {
     let audio = null;
     if (this.useServerTTS) audio = this.elevenLabsAudio(text);
     else if (voiceMode === 'fish') {
       // If Fish fails for a sentence, fall back to the other voices.
-      audio = this.fishAudio(text).catch((e) => {
+      const gen = this.gen, asked = performance.now();
+      audio = this.fishAudio(text).catch(async (e) => {
+        // A quick refusal is usually a momentary limit: ask once more.
+        if (performance.now() - asked > 15000) throw e;
+        await new Promise((r) => setTimeout(r, 2500));
+        if (gen !== this.gen) throw e;
+        return this.fishAudio(text);
+      }).catch((e) => {
         console.warn('Fish Audio failed for this sentence:', e);
         if (PHONE_VOICE) return 'native';
         if (this.kokoro.state === 'ready' && latin(text)) return this.kokoroAudio(text, VOICE);
@@ -479,8 +497,7 @@ class Speaker {
       });
     } else if (this.kokoro.state === 'ready' && latin(text)) audio = this.kokoroAudio(text, VOICE);
     audio?.catch(() => {}); // handled when played
-    this.queue.push({ text, audio, moves, native: voiceMode === 'phone' });
-    if (!this.busy) this.next();
+    return audio;
   }
 
   stop() {
@@ -496,6 +513,8 @@ class Speaker {
     const item = this.queue.shift();
     if (!item) { this.busy = false; avatar.setLevel(0); this.onIdle(); return; }
     this.busy = true;
+    if (item.start) { item.audio = item.start(); item.start = null; }
+    this.prepare();
     setState('speaking');
     const gen = this.gen;
     if (item.audio && voiceMode === 'fish') {
@@ -785,7 +804,7 @@ async function findServer() {
 
 async function askServer(server) {
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), 25000);
+  const timer = setTimeout(() => stop.abort(), 45000);
   try {
     // Sent as text/plain so the browser needn't ask permission first (no CORS preflight).
     const body = JSON.stringify({
