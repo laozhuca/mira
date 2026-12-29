@@ -203,9 +203,9 @@ export class Avatar {
     if (this.expr && t > this.expr.until) this.expr = null;
     const ex = this.expr ? EXPRESSIONS[this.expr.name] : null;
     if (ex) Object.assign(goal, ex);
+    else if (this.mood === 'listening') { goal['Pose Smile'] = 0.35; goal.Squint = 0.08; }   // relaxed and attentive
     else if (this.mood === 'speaking' || this.mood === 'idle') goal['Pose Smile'] = 0.18;
     if (this.mood === 'thinking' && !ex) { goal['Gaze Up'] = 0.55; goal['Gaze Left'] = 0.35; goal['Brows Knit'] = 0.25; }
-    if (this.mood === 'listening') { goal['Eyes Wide'] = 0.25; goal['Brow L'] = goal['Brow R'] = 0.3; }
 
     // Speech.
     let talking = false;
