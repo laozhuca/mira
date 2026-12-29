@@ -330,7 +330,7 @@ class Speaker {
   // spread over its length.
   async fishAudio(text) {
     const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), 25000);
+    const timer = setTimeout(() => stop.abort(), 110000);
     try {
       const r = await fetch(this.server + '/speak', { method: 'POST', body: JSON.stringify({ text, voice: fishVoice }), signal: stop.signal });
       const data = await r.json();
@@ -476,6 +476,10 @@ class Speaker {
     this.busy = true;
     setState('speaking');
     const gen = this.gen;
+    if (item.audio && voiceMode === 'fish') {
+      statusEl.textContent = 'Preparing voice…';
+      avatar.setMood('idle');
+    }
     let moved = false;
     const move = () => { if (!moved && gen === this.gen) item.moves?.forEach((m) => avatar.gesture(m)); moved = true; };
     try {
@@ -484,12 +488,14 @@ class Speaker {
         if (gen === this.gen) await this.speakNative(item.text);
       } else if (item.audio) {
         const buf = await item.audio;
+        if (gen === this.gen) setState('speaking');
         move();
         if (gen === this.gen) await (buf === 'native' ? this.speakNative(item.text) : this.playBuffer(buf));
       }
       move();
     } catch (e) {
       move();
+      if (gen !== this.gen) return;
       console.warn('this sentence could not be voiced; it stays as text', e);
       // Say so once, with the reason, rather than going quiet.
       if (!this.toldVoiceError) {
