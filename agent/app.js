@@ -332,9 +332,18 @@ class Speaker {
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), 110000);
     try {
-      const r = await fetch(this.server + '/speak', { method: 'POST', body: JSON.stringify({ text, voice: fishVoice }), signal: stop.signal });
+      const user = account;
+      const r = await fetch(this.server + '/speak', { method: 'POST', body: JSON.stringify({
+        text, voice: fishVoice, client: 'mira',
+        token: user ? await user.getIdToken() : undefined
+      }), signal: stop.signal });
       const data = await r.json();
       if (!r.ok || !data.audio) throw new Error(data.error || `voice ${r.status}`);
+      if (user && user === account && data.model) {
+        const pro = data.model === 's3-pro';
+        $('voiceLabel').textContent = pro ? 'Voice · Pro' : 'Voice';
+        $('voiceLabel').title = pro ? 'Fish Audio S3 Pro · low latency' : 'Free voice active. Sign in again for faster speech.';
+      }
       const bytes = Uint8Array.from(atob(data.audio), (c) => c.charCodeAt(0));
       this.ctx ||= audioContext();
       const buf = await this.ctx.decodeAudioData(bytes.buffer);
@@ -879,6 +888,8 @@ async function startSignIn() {
         const data = await r.json();
         if (!r.ok) throw new Error(data.error || r.status);
         account = u;
+        $('voiceLabel').textContent = 'Voice · Pro';
+        $('voiceLabel').title = 'Fish Audio S3 Pro · low latency';
         history.splice(0, history.length, ...data.history);
         showChat(history);
         signBtn.textContent = (u.displayName || 'Signed in').split(' ')[0];
@@ -889,6 +900,8 @@ async function startSignIn() {
       }
     } else {
       account = null;
+      $('voiceLabel').textContent = 'Voice';
+      $('voiceLabel').title = 'Sign in with Google for faster speech';
       // Back to this browser's own chat.
       let s = {};
       try { s = JSON.parse(localStorage.getItem(SESSION_KEY)) || {}; } catch { /* none */ }
