@@ -23,7 +23,8 @@ function blend(a,b,w){
 }
 export function motion(nodes,period){
  const bones=data.bones.map(k=>nodes['mixamorig'+k]);
- const idle=read('34',0),hips=nodes.mixamorigHips;
+ const idle=read('stop',Infinity),hips=nodes.mixamorigHips;
+ // She stands in the last frame of the walk's stop.
  // Midnight's fitted Sage head has seven degrees of pitch baked into the walk.
  const pitch=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-7*Math.PI/180);
  const duration=period+3.85;
