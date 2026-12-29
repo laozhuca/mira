@@ -11,7 +11,7 @@
 //   setLevel(v)             loudness, for speech without timing
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=5';
+import { loadRig } from './rig.js?v=6';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, or from the hips up for talking.

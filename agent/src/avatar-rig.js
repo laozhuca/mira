@@ -6,8 +6,8 @@ import { createRooms } from './rooms.js';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>T.MathUtils.smootherstep(x,0,1);
-// Mira's eyes are 1.72 m up; the camera sits a little above them.
-const CAMERA_HEIGHT=1.84;
+// Mira's eyes are 1.78 m up; the camera sits a little above them.
+const CAMERA_HEIGHT=1.9;
 async function model(progress){
  const response=await fetch(new URL('./rig.bin',import.meta.url));
  if(!response.ok)throw Error('Model '+response.status);
@@ -84,6 +84,23 @@ export async function loadRig(canvas,progress){
    }else obj[prop].fromArray(rest).lerp(vec.fromArray(val),amount);
   });
  }
+ // The skin of her feet, to keep her lowest toe on the floor in every pose.
+ const FLOOR=.017,soles=[];
+ root.traverse(o=>{
+  if(!o.isSkinnedMesh||o.name.startsWith('Wear_'))return;
+  const toes=new Set();o.skeleton.bones.forEach((b,i)=>{if(/(Foot|Toe)/.test(b.name))toes.add(i)});
+  const {skinIndex,skinWeight}=o.geometry.attributes,ids=[];
+  for(let i=0;i<skinIndex.count;i++){
+   let w=0;for(let k=0;k<4;k++)if(toes.has(skinIndex.getComponent(i,k)))w+=skinWeight.getComponent(i,k);
+   if(w>.5&&i%3===0)ids.push(i); // every third point is plenty
+  }
+  if(ids.length)soles.push([o,ids]);
+ });
+ const lowest=()=>{
+  let y=Infinity;
+  for(const [mesh,ids] of soles)for(const i of ids){mesh.getVertexPosition(i,vec).applyMatrix4(mesh.matrixWorld);if(vec.y<y)y=vec.y}
+  return y;
+ };
  const q=new T.Quaternion(),vec=new T.Vector3(),euler=new T.Euler();
  const head=nodes.mixamorigHead,spine=nodes.mixamorigSpine2,jaw=nodes.Mandible;
  const axis=new T.Vector3(...jaw.userData.hingeAxis).normalize();
@@ -118,6 +135,8 @@ export async function loadRig(canvas,progress){
   }
   update();
   root.updateMatrixWorld(true);
+  const sole=lowest();
+  if(Number.isFinite(sole)){root.position.y=FLOOR-sole;root.updateMatrixWorld(true)}
   ['Left','Right'].forEach((side,i)=>{
    nodes['mixamorig'+side+'ToeBase'].getWorldPosition(vec);
    contact[i].position.x=vec.x;contact[i].position.z=vec.z;
