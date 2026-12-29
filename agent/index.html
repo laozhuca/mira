@@ -10,7 +10,7 @@
   <link rel="icon" href="icon-512.png" sizes="512x512" type="image/png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <meta name="theme-color" content="#ff4f86" />
-  <link rel="stylesheet" href="style.css?v=11" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body>
   <img id="bg" class="bg" src="bg/room-night.jpg" alt="" aria-hidden="true" />
@@ -72,6 +72,14 @@
     </div>
   </main>
 
+  <dialog id="welcome" aria-labelledby="welcomeTitle" aria-describedby="welcomeBenefits welcomeSync">
+    <h2 id="welcomeTitle">Welcome to Mira</h2>
+    <p id="welcomeBenefits">Sign in for faster voice replies with Voice · Pro and pick up your chats on any device.</p>
+    <p id="welcomeSync">Signing in syncs this browser’s chats with your shared Mira and Joi history.</p>
+    <button type="button" id="welcomeGoogle" autofocus>Sign in with Google</button>
+    <button type="button" id="welcomeGuest">Continue as guest</button>
+  </dialog>
+
   <dialog id="privacy" aria-labelledby="privacytitle">
     <h2 id="privacytitle">Privacy</h2>
     <p><b>What Mira keeps.</b> Your recent messages (up to 200) and short notes Mira writes about you, such as your name, what you like and what you're up to, so she remembers you next time.</p>
@@ -86,6 +94,6 @@
     <form method="dialog"><button>OK</button></form>
   </dialog>
 
-  <script type="module" src="app.js?v=26"></script>
+  <script type="module" src="app.js?v=27"></script>
 </body>
 </html>

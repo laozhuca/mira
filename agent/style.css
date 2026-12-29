@@ -123,3 +123,19 @@ html[data-light="1"] #credit { color: #5d5050; }
   backdrop-filter: blur(6px); font: 600 12px/1 system-ui, sans-serif; letter-spacing: .04em; }
 #vr:hover { background: rgba(22,19,34,.65); }
 #vr[hidden] { display: none; }
+
+#welcome {
+  width: min(390px, calc(100vw - 32px)); padding: clamp(20px, 5vw, 32px);
+  border: 1px solid #ffffff26; border-radius: 22px; text-align: center;
+  color: var(--text); background: linear-gradient(150deg, #302642, #191626 65%);
+  box-shadow: 0 20px 80px #09071170;
+}
+#welcome::backdrop { background: #100d1b85; backdrop-filter: blur(4px); }
+#welcome h2 { font-size: 26px; margin: 0; letter-spacing: -.025em; }
+#welcome p { margin: 12px 0; line-height: 1.5; }
+#welcome #welcomeSync { color: #c4bdd8; font-size: 13px; margin-bottom: 22px; }
+#welcome button { display: block; width: 100%; min-height: 44px; border: none; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; }
+#welcomeGoogle { color: #21172d; background: linear-gradient(110deg, var(--accent), var(--accent2)); }
+#welcomeGuest { margin-top: 6px; color: var(--text); background: transparent; }
+#welcomeGuest:hover { background: #ffffff0d; }
+#welcome button:focus-visible { outline: 2px solid white; outline-offset: 3px; }

@@ -46,6 +46,7 @@ function showLoad() {
     $('loadbar').style.width = '100%';
     $('loader').classList.add('done');
     if (!avatar.entered) avatar.enter();
+    showWelcome();
     setTimeout(() => $('loader')?.remove(), 700);
   }
 }
@@ -639,6 +640,7 @@ function listen() {
 
 micBtn.onclick = () => (state === 'listening' ? rec?.stop() : listen());
 addEventListener('keydown', (e) => {
+  if (document.querySelector('dialog[open]')) return;
   if (e.code === 'Space' && document.activeElement?.id !== 'text') { e.preventDefault(); micBtn.click(); }
 });
 speaker.onIdle = () => {
@@ -858,6 +860,18 @@ function rememberOnServer(server) {
 // server (Firestore), so Mira remembers them on every device. Signed out, it
 // stays in this browser as before. The first sign-in takes this browser's chat along.
 const signBtn = $('signin');
+const welcome = $('welcome');
+const welcomeKey = 'mira-agent-welcome-v1';
+let firstVisitPending = false;
+function showWelcome() {
+  if (!firstVisitPending || !loadState.avatarDone || !loadState.voiceDone) return;
+  firstVisitPending = false;
+  if (account || state !== 'idle' || document.querySelector('dialog[open]')) return;
+  try { if (localStorage.getItem(welcomeKey)) return; } catch {}
+  welcome.showModal();
+  try { localStorage.setItem(welcomeKey, 'seen'); } catch {}
+}
+$('welcomeGuest').onclick = () => welcome.close();
 $('privacylink').onclick = () => $('privacy').showModal();
 function showChat(turns) {
   log.replaceChildren();
@@ -873,15 +887,24 @@ async function startSignIn() {
   const { initializeApp } = await import(V + 'firebase-app.js');
   const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = await import(V + 'firebase-auth.js');
   const auth = getAuth(initializeApp(firebaseConfig,'mira-agent'));
-  signBtn.hidden = false;
-  signBtn.onclick = async () => {
-    if (account) { if (confirm('Sign out? Mira will remember you when you sign in again.')) await signOut(auth); return; }
-    if(!confirm('Mira and Joi share one cloud chat history. Sign in to sync this chat with your Joi account?'))return;
+  const googleSignIn = async () => {
     try { await signInWithPopup(auth, new GoogleAuthProvider()); }
     catch (e) { if (e?.code !== 'auth/popup-closed-by-user') addMsg('error', `Couldn't sign in: ${e?.message || e}`); }
   };
+  $('welcomeGoogle').onclick = () => {
+    welcome.close();
+    googleSignIn();
+  };
+  signBtn.onclick = async () => {
+    if (account) { if (confirm('Sign out? Mira will remember you when you sign in again.')) await signOut(auth); return; }
+    welcome.showModal();
+  };
+  let initialAuth = true;
   onAuthStateChanged(auth, async (u) => {
+    firstVisitPending = initialAuth && !u;
+    initialAuth = false;
     if (u) {
+      welcome.close();
       try {
         const local = history.length ? { history: history.slice(), memory: session.memory } : undefined;
         const r = await fetch(server + '/session', { method: 'POST', body: JSON.stringify({ token: await u.getIdToken(), import: local }) });
@@ -910,7 +933,9 @@ async function startSignIn() {
       showChat(history);
       signBtn.textContent = 'Sign in';
       signBtn.title = 'Sign in with Google so Mira remembers you on every device';
+      showWelcome();
     }
+    signBtn.hidden = false;
   });
 }
 startSignIn().catch(() => {});
