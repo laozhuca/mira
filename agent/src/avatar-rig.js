@@ -56,6 +56,8 @@ export async function loadRig(canvas,progress){
   m.rotation.x=-Math.PI/2;m.position.y=.018;scene.add(m);return m;
  });
  const face=[],names=new Set(),nodes={};
+ // How much each expression gives way to the lips while she talks.
+ const GIVE={'Pose Smile':.1,'Pose Grin':.5,'Pose Laugh':.5,'Pose Surprise':.45,'Pose Pout':.35};
  root.traverse(o=>{
   nodes[o.name]=o;
   if(!o.isMesh)return;
@@ -121,9 +123,13 @@ export async function loadRig(canvas,progress){
   head.quaternion.multiply(q.setFromEuler(euler.set(pose.nod,pose.turn-.19*away,pose.roll)));
   spine.rotation.x+=pose.breath*.012;
   jaw.quaternion.setFromAxisAngle(axis,(pose['Jaw Open']||0)*Math.PI/15);
+  // A smile stretches the lips, and so do "ee" and "f": share that, or the lips tear there.
+  const ee=pose['Pose Ee']||0,fv=pose['Pose F V']||0,wide=Math.min(1,.65*(pose['Pose Smile']||0)+.9*(pose['Pose Grin']||0));
   for(const [mesh,pairs] of face)for(const [name,index] of pairs){
    let value=pose[name]||0;
-   if(/^Pose (Smile|Grin|Laugh|Surprise|Pout)$/.test(name))value*=1-.7*pose.speechMix;
+   if(GIVE[name])value*=1-pose.speechMix*Math.min(.8,GIVE[name]+.45*(pose['Pose Oh']||0)+.3*ee+.6*fv);
+   if(name==='Pose Ee')value*=1-wide*pose.speechMix;
+   if(name==='Pose F V')value*=1-.5*wide*pose.speechMix;
    mesh.morphTargetInfluences[index]=value;
   }
   update();

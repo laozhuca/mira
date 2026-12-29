@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=11';
+import { Avatar } from './avatar.js?v=12';
 import { keyframes } from './lipsync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -457,7 +457,13 @@ class Speaker {
   say(text, moves = []) {
     // Long sentences go in shorter pieces (see splitForVoice), each played as
     // soon as it is ready.
-    splitForVoice(text, APPLE ? 70 : 180).forEach((part, i) => this.sayPart(part, i ? [] : moves));
+    splitForVoice(text, APPLE ? 70 : 180).forEach((part, i) => this.sayPart(part, i ? null : moves));
+  }
+
+  // A cue after the last words: played once she has said them.
+  cue(moves) {
+    if (!this.busy) moves.forEach((m) => avatar.gesture(m));
+    else this.queue.push({ text: '', audio: null, moves });
   }
 
   sayPart(text, moves) {
@@ -497,20 +503,28 @@ class Speaker {
       avatar.setMood('idle');
     }
     let moved = false;
-    const move = () => { if (!moved && gen === this.gen) item.moves?.forEach((m) => avatar.gesture(m)); moved = true; };
+    // moves is null for the later pieces of a long sentence, which keep its expression.
+    const move = async () => {
+      if (moved || gen !== this.gen) return;
+      moved = true;
+      if (item.moves && !item.moves.length) avatar.relax();
+      item.moves?.forEach((m) => avatar.gesture(m));
+      // She laughs first, then talks.
+      if (item.moves?.includes('laugh')) await new Promise((r) => setTimeout(r, 1100));
+    };
     try {
       if (item.native) {
-        move();
+        await move();
         if (gen === this.gen) await this.speakNative(item.text);
       } else if (item.audio) {
         const buf = await item.audio;
         if (gen === this.gen) setState('speaking');
-        move();
+        await move();
         if (gen === this.gen) await (buf === 'native' ? this.speakNative(item.text) : this.playBuffer(buf));
       }
-      move();
+      await move();
     } catch (e) {
-      move();
+      await move();
       if (gen !== this.gen) return;
       console.warn('this sentence could not be voiced; it stays as text', e);
       // Say so once, with the reason, rather than going quiet.
@@ -665,16 +679,16 @@ $('textform').onsubmit = (e) => {
 // Mira's replies may carry gesture cues, e.g. "Who knows? [shrug]" (see
 // server/voice.txt). They are taken out of the text and played as the sentence
 // they are in is spoken.
-const CUES = { nod: 'nod', nods: 'nod', shake: 'shake', 'shakes head': 'shake', tilt: 'tilt', 'tilts head': 'tilt',
-  wink: 'wink', winks: 'wink', shrug: 'shrug', shrugs: 'shrug', eyeroll: 'eyeroll', 'eye roll': 'eyeroll',
-  'rolls eyes': 'eyeroll', 'roll eyes': 'eyeroll', smile: 'smile', smiles: 'smile', grin: 'grin', grins: 'grin',
-  laugh: 'laugh', laughs: 'laugh', giggle: 'laugh', giggles: 'laugh', surprised: 'surprise', surprise: 'surprise', gasp: 'surprise', gasps: 'surprise',
-  pout: 'pout', pouts: 'pout', ooh: 'ooh', oh: 'ooh' };
-const CUE = /\s*[\[*(]\s*(nods?|shakes? head|shake|tilts? head|tilt|winks?|shrugs?|eye ?roll|rolls? eyes|smiles?|grins?|laughs?|giggles?|surprised?|gasps?|pouts?|ooh)\s*[\])*]/gi;
+const CUES = [[/^shak/, 'shake'], [/^nod/, 'nod'], [/^tilt/, 'tilt'], [/^wink/, 'wink'], [/^shrug/, 'shrug'], [/^(eye|roll)/, 'eyeroll'],
+  [/^smil/, 'smile'], [/^(grin|smirk|beam)/, 'grin'], [/^(laugh|giggl|chuckl)/, 'laugh'], [/^(surpris|gasp)/, 'surprise'], [/^pout/, 'pout'], [/^ooh/, 'ooh']];
+// The cue may carry a description: *laughs softly*, [smiling warmly], (grins at you).
+const CUE = new RegExp(String.raw`\s*[\[*(]\s*(?:[a-z]+ly\s+)?(nod(?:s|ding)?|shak(?:es?|ing)(?: (?:her |my )?head)?|tilt(?:s|ing)?(?: (?:her |my )?head)?|wink(?:s|ing)?|shrug(?:s|ging)?|eye ?roll|roll(?:s|ing)? (?:her |my )?eyes`
+  + String.raw`|smil(?:es?|ing)|grin(?:s|ning)?|smirk(?:s|ing)?|beam(?:s|ing)|laugh(?:s|ing)?|giggl(?:es?|ing)|chuckl(?:es?|ing)|surprised?|gasps?|pout(?:s|ing)?|ooh)`
+  + String.raw`(?:,?\s+(?:[a-z]+ly|a (?:little|bit)|(?:at|with|to) [a-z ]{1,24}))*\s*[\])*]`, 'gi');
 function takeCues(text) {
   const moves = [];
-  const clean = text.replace(CUE, (_, cue) => { moves.push(CUES[cue.toLowerCase().replace(/\s+/, ' ')] ?? CUES[cue.toLowerCase().replace(/s\b/, '')]); return ''; });
-  return { text: clean.replace(/\s{2,}/g, ' ').trim(), moves: moves.filter(Boolean) };
+  const clean = text.replace(CUE, (_, cue) => { moves.push(CUES.find(([re]) => re.test(cue.toLowerCase()))[1]); return ''; });
+  return { text: clean.replace(/\s{2,}/g, ' ').trim(), moves };
 }
 // Without cues: a gesture the visitor asked for, or one the words call for.
 function guessMove(asked, answer) {
@@ -707,7 +721,7 @@ async function send(text) {
     const say = (sentence) => {
       const { text: words, moves } = takeCues(sentence);
       if (guessed) { moves.push(guessed); guessed = null; }
-      if (words) speaker.say(words, moves); else moves.forEach((mv) => avatar.gesture(mv));
+      if (words) speaker.say(words, moves); else if (moves.length) speaker.cue(moves);
     };
     while ((m = pending.match(re)) && (m[2] || force)) {
       say(m[1].trim());

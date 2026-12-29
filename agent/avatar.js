@@ -11,7 +11,7 @@
 //   setLevel(v)             loudness, for speech without timing
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=8';
+import { loadRig } from './rig.js?v=9';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
@@ -45,11 +45,14 @@ const EXPRESSIONS = {
   smile: { 'Pose Smile': 1 },
   grin: { 'Pose Grin': 1, 'Jaw Open': 0.18 },
   laugh: { 'Pose Laugh': 1, 'Jaw Open': 0.52 },
+  amused: { 'Pose Smile': 0.75, 'Pose Grin': 0.4 },   // what a laugh settles into as she talks
   wink: { 'Pose Wink': 1 },
   surprise: { 'Pose Surprise': 1, 'Jaw Open': 0.7 },
   pout: { 'Pose Pout': 1 },
   ooh: { 'Pose Oh': 1, 'Jaw Open': 0.32 },
 };
+// Seconds each lasts; those in STAY also last until the end of the sentence.
+const STAY = ['smile', 'grin', 'laugh', 'amused', 'pout'];
 const HOLD = { smile: 3.5, grin: 3, laugh: 2.2, wink: 1.2, surprise: 2, pout: 2.5, ooh: 1.6 };
 
 // Head gestures: a function of time since the start (s) returning offsets,
@@ -164,10 +167,13 @@ export class Avatar {
 
   gesture(name) {
     const now = (performance.now() - this.start) / 1000;
-    if (EXPRESSIONS[name]) { this.expr = { name, until: now + HOLD[name] }; return; }
+    if (EXPRESSIONS[name]) { this.expr = { name, until: now + HOLD[name], stay: STAY.includes(name) }; return; }
     const g = GESTURES[name];
     if (g) this.moves.push({ fn: g[1], start: now, length: g[0] });
   }
+
+  // A new sentence without a cue: the last expression may fade.
+  relax() { if (this.expr) this.expr.stay = false; }
 
   // The speech pose at time t, from Kokoro's keyframes: neighbouring sounds
   // blend from the middle of one to the middle of the next.
@@ -191,6 +197,9 @@ export class Avatar {
     for (const n of this.names) goal[n] = 0;
 
     // Expression: held for a while, then she relaxes to a soft smile.
+    const voiced = (this.keys && this.clock) || this.level > 0.02;
+    if (this.expr?.stay && (voiced || this.mood === 'speaking')) this.expr.until = Math.max(this.expr.until, t + 0.6);
+    if (this.expr?.name === 'laugh' && voiced) this.expr.name = 'amused';
     if (this.expr && t > this.expr.until) this.expr = null;
     const ex = this.expr ? EXPRESSIONS[this.expr.name] : null;
     if (ex) Object.assign(goal, ex);
