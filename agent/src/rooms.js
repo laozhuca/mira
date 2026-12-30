@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // Mira's rooms: small models with the light already baked into them (COLOR_0 = sqrt(light/4):
 // red daylight, green lamplight, blue the glow of the lamps), so one model serves every hour.
-const VIEW={room:'city',kitchen:'city',bedroom:'city',backyard:'city',gym:'beach'};
+const VIEW={room:'city',kitchen:'city',bedroom:'city',backyard:'patio',gym:'forest'};
 // She stands on a rug in these rooms (its thickness, as in rooms.py), on the bare floor in the others.
 const RUG={room:.012,bedroom:.012};
 // Where the camera may go: clear of walls and tall furniture (x, z around Mira).
@@ -14,7 +14,9 @@ const FREE={
  gym:[[-2.4,4.7],[3,4.7],[3,-2.1],[-2.4,-2.1]],
  backyard:[[-5.8,6.6],[6.2,6.6],[6.2,-1.6],[2,-2.2],[-1.4,-2.2],[-5.8,.2]],
 };
-const HORIZON={city:.42,beach:.5};
+const HORIZON={city:.42,patio:.42,forest:.64};
+// This view goes all the way round: flat LA to the left, downtown behind her, Mount San Antonio to the right.
+const ROUND='patio';
 const TIMES={ // light through the windows, light from the lamps, light on Mira, sky above the view
  morning:{day:[2.15,1.75,1.42],lamp:[.45,.3,.17],mira:[1,.97,.93],power:.97,sky:0xb9c3dc},
  day:{day:[1.95,1.98,2.02],lamp:[.12,.09,.06],mira:[1,1,1],power:1,sky:0x6db3e6},
@@ -41,7 +43,7 @@ export function createRooms(scene,horizonHeight){
  const state={mira:TIMES.day.mira,power:1};
  let free=null,ground=0;
  let shown=null,wanted=0;
- // The view is a ring around the room, mirrored so it has no seam.
+ // The view is a ring around the room: one full turn, or a quarter mirrored so it has no seam.
  const R=14,arc=R*Math.PI/2;
  const outside=new T.Mesh(new T.CylinderGeometry(R,R,1,72,1,true),new T.MeshBasicMaterial({side:T.BackSide,toneMapped:false}));
  outside.visible=false;scene.add(outside);
@@ -62,7 +64,10 @@ export function createRooms(scene,horizonHeight){
  function view(name){
   if(!views.has(name)){
    const p=pictures.loadAsync(url('view-'+name+'.jpg')).then(t=>{
-    t.colorSpace=T.SRGBColorSpace;t.wrapS=T.MirroredRepeatWrapping;t.repeat.x=-4;t.offset.x=2.5;return t;
+    t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;
+    if(name.startsWith(ROUND)){t.wrapS=T.RepeatWrapping;t.repeat.x=-1;t.offset.x=1}
+    else{t.wrapS=T.MirroredRepeatWrapping;t.repeat.x=-4;t.offset.x=2.5}
+    return t;
    });
    p.catch(()=>views.delete(name));views.set(name,p);
   }
@@ -75,7 +80,7 @@ export function createRooms(scene,horizonHeight){
    if(turn!==wanted)return; // another room was chosen while this one loaded
    if(shown!==room){if(shown)scene.remove(shown);scene.add(room);shown=room}
    free=FREE[name];ground=RUG[name]||0;
-   const t=TIMES[when],h=arc*picture.image.height/picture.image.width;
+   const t=TIMES[when],h=arc*(place===ROUND?4:1)*picture.image.height/picture.image.width;
    day.value.set(...t.day);lamp.value.set(...t.lamp);state.mira=t.mira;state.power=t.power;
    outside.material.map=picture;outside.material.needsUpdate=true;outside.visible=true;
    outside.scale.y=h;outside.position.y=horizonHeight+h*(.5-HORIZON[place]);
