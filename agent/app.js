@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=33';
+import { Avatar } from './avatar.js?v=34';
 
 const $ = (id) => document.getElementById(id);
 const log = $('log'), statusEl = $('status'), micBtn = $('mic'), interimEl = $('interim');
@@ -29,6 +29,22 @@ let state = 'idle';
 
 const avatar = new Avatar($('avatar'));
 window.mira = { avatar };
+// A turning circle for whatever takes more than a moment: on the page, and in front of the visitor in VR.
+// Returns the function that ends it; a newer wait of the same kind takes its place.
+const waits = new Map();
+function showWaits() {
+  const now = [...waits.values()].filter((w) => w.shown), page = now.filter((w) => !w.vrOnly).at(-1);
+  $('busy').hidden = !page;
+  if (page) $('busytext').textContent = page.label;
+  if (avatar.rig) avatar.rig.view.busy = now.at(-1)?.label || '';
+}
+function waiting(kind, label, vrOnly = false) {
+  const wait = { label, vrOnly, shown: false };
+  clearTimeout(waits.get(kind)?.timer);
+  waits.delete(kind); waits.set(kind, wait);
+  wait.timer = setTimeout(() => { wait.shown = true; showWaits(); }, 250);
+  return () => { clearTimeout(wait.timer); if (waits.get(kind) === wait) { waits.delete(kind); showWaits(); } };
+}
 // Wardrobe is local to this browser. Let speech and animation run during loading.
 const outfits = {sage:'Sage Étoile',riviera:'Riviera Stripes',amber:'Honey Linen',vamp:'Vamp Noir',cocoa:'Cocoa Crochet'};
 const wardrobeKey = 'mira-agent-outfit', choices = new Map();
@@ -36,6 +52,7 @@ let wearing = 'sage', selection = 0;
 async function dress(key) {
   const request = ++selection;
   $('look-state').textContent = 'Fitting ' + outfits[key] + '…';
+  const done = waiting('look', 'Fitting ' + outfits[key] + '…', !$('looks').hidden);
   for (const [id, b] of choices) b.setAttribute('aria-busy', String(id === key));
   try {
     if (!await avatar.rig.wear(key) || selection !== request) return;
@@ -48,6 +65,7 @@ async function dress(key) {
     if (selection === request) $('look-state').textContent = 'Couldn’t load this look. Tap to retry.';
     console.error(e);
   } finally {
+    done();
     if (selection === request) for (const b of choices.values()) b.removeAttribute('aria-busy');
   }
 }
@@ -132,7 +150,8 @@ function showBackground() {
   // The flat picture only shows if a 3D room can't load.
   if (avatar.rig && shownRoom !== src) {
     shownRoom = src;
-    avatar.setRoom(name, when).then(() => { bg.hidden = true; }, (e) => { console.error(e); shownRoom = ''; if (!bg.hidden) picture(); });
+    const done = waiting('room', { room: 'Loading her living room…' }[name] || `Loading the ${name}…`);
+    avatar.setRoom(name, when).then(() => { bg.hidden = true; }, (e) => { console.error(e); shownRoom = ''; if (!bg.hidden) picture(); }).finally(done);
   }
   $('scene').title = `Background: ${name} (${when} in LA)`;
   $('scene').setAttribute('aria-label', `Change background (${name}, ${when})`);
@@ -162,11 +181,13 @@ async function showVR() {
 $('vr').onclick = async () => {
   if (avatar.inVR()) { avatar.exitVR(); return; }
   try {
+    $('vr').setAttribute('aria-busy', 'true');
     const session = await avatar.enterVR(() => { $('vr').textContent = 'VR'; }, vrMenu);
     $('vr').textContent = 'Exit';
     warnVR(offline ? NO_AI : null);
     session.addEventListener('select', (e) => { if (!avatar.tookVR(e.inputSource)) micBtn.click(); });
   } catch (e) { addMsg('error', `Couldn't start VR: ${e.message || e}`); }
+  finally { $('vr').removeAttribute('aria-busy'); }
 };
 
 avatar.load((f) => { loadState.avatar = f; showLoad(); })
@@ -185,8 +206,11 @@ avatar.load((f) => { loadState.avatar = f; showLoad(); })
     $('loadtext').textContent = "Mira's avatar couldn't load. Please reload the page.";
   });
 
+let doneThinking = () => {};
 function setState(s) {
   state = s;
+  doneThinking();
+  if (s === 'thinking') doneThinking = waiting('reply', 'Mira is thinking…', true); // on the page the chat shows it
   statusEl.textContent = s;
   statusEl.className = `status ${s}`;
   micBtn.classList.toggle('on', s === 'listening');
@@ -491,6 +515,8 @@ class Speaker {
     const gen = this.gen;
     if (item.audio && voiceMode === 'fish') {
       statusEl.textContent = 'Preparing voice…';
+      statusEl.className = 'status thinking';
+      doneThinking = waiting('reply', 'Mira is about to speak…', true);
       avatar.setMood('idle');
     }
     let moved = false;
@@ -998,11 +1024,11 @@ async function startSignIn() {
   const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = await import(V + 'firebase-auth.js');
   const auth = getAuth(initializeApp(firebaseConfig,'mira-agent'));
   const googleSignIn = async () => {
-    signingIn = true;
+    signingIn = true; signBtn.setAttribute('aria-busy', 'true');
     const loaded = new Promise((done) => { chatLoaded = done; });
     try { await signInWithPopup(auth, new GoogleAuthProvider()); await within(8000, loaded); }
     catch (e) { if (e?.code !== 'auth/popup-closed-by-user') addMsg('error', `Couldn't sign in: ${e?.message || e}`); }
-    finally { signingIn = false; enterWhenReady(); }
+    finally { signingIn = false; signBtn.removeAttribute('aria-busy'); enterWhenReady(); }
   };
   $('welcomeGoogle').onclick = () => {
     welcome.close();

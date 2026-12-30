@@ -15,6 +15,20 @@ html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at 38%
   opacity: 0; transform: translateY(6px); transition: opacity .7s, transform .7s; pointer-events: none; }
 #offline { position: fixed; z-index: 9; top: calc(12px + env(safe-area-inset-top)); left: 64px; right: calc(min(420px, 100vw - 48px) + 40px); margin: 0 auto; width: fit-content; box-sizing: border-box;
   display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; background: #4a1f25; color: #ffd5d9; font-size: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+/* Turning circles, for whatever takes more than a moment. */
+@keyframes spin { to { transform: rotate(1turn); } }
+.spin, .msg.assistant:empty::before, .status.thinking::before, #look-list button[aria-busy=true]::after, #vr[aria-busy=true]::after, #signin[aria-busy=true]::after {
+  content: ''; display: inline-block; flex: none; box-sizing: border-box; width: 18px; height: 18px; border: 2.5px solid rgba(255,255,255,.22); border-top-color: var(--accent); border-radius: 50%;
+  vertical-align: middle; animation: spin .8s linear infinite; }
+.spin.big { width: 46px; height: 46px; border-width: 4px; margin: 0 0 18px; }
+.status.thinking::before { width: 10px; height: 10px; border-width: 2px; border-top-color: currentColor; margin: -2px 6px 0 0; }
+#vr[aria-busy=true]::after, #signin[aria-busy=true]::after { width: 12px; height: 12px; border-width: 2px; margin: -2px 0 0 6px; }
+#look-list button { position: relative; }
+#look-list button[aria-busy=true]::after { position: absolute; top: 50%; left: 21px; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-width: 3px; }
+#busy { position: fixed; z-index: 8; top: calc(14px + env(safe-area-inset-top)); left: 64px; right: calc(min(420px, 100vw - 48px) + 40px); margin: 0 auto; width: fit-content;
+  display: flex; align-items: center; gap: 10px; padding: 9px 16px 9px 12px; border-radius: 99px; background: rgba(16,13,26,.78); color: #fff; font-size: 14px; pointer-events: none; }
+#busy[hidden] { display: none; }
+#offline:not([hidden]) ~ #busy { top: calc(84px + env(safe-area-inset-top)); }
 #offline[hidden] { display: none; }
 #offlineretry { flex: none; padding: 5px 12px; border: 0; border-radius: 9px; background: #ffb3bb; color: #35090f; font: inherit; font-weight: 600; cursor: pointer; }
 #hello.on { opacity: 1; transform: none; }
@@ -79,7 +93,7 @@ h1 { margin: 0; font-size: 22px; letter-spacing: 0.04em;
   #stage { inset: 0 0 calc(40dvh + 10px) 0; }
   #credit { display: none; }
   #hello { right: 16px; bottom: calc(40dvh + 22px); font-size: 15px; }
-  #offline { right: 16px; font-size: 13px; }
+  #offline, #busy { right: 16px; font-size: 13px; }
   #panel { top: auto; height: 40vh; height: 40dvh; right: 10px; left: 10px; width: auto;
     bottom: calc(10px + env(safe-area-inset-bottom)); padding: 12px; gap: 8px; border-radius: 16px; }
   h1 { font-size: 18px; }
@@ -93,7 +107,7 @@ h1 { margin: 0; font-size: 22px; letter-spacing: 0.04em;
 @media (min-width: 761px) and (max-width: 1100px) and (orientation: portrait) {
   #stage { bottom: calc(36dvh + 20px); }
   #hello { bottom: calc(36dvh + 36px); }
-  #offline { right: 64px; }
+  #offline, #busy { right: 64px; }
   #panel { height: 36vh; height: 36dvh; left: 50%; right: auto; width: min(720px, calc(100vw - 48px)); transform: translateX(-50%);
     bottom: calc(20px + env(safe-area-inset-bottom)); padding: 16px; gap: 10px; }
   h1 { font-size: 22px; }
@@ -105,7 +119,7 @@ h1 { margin: 0; font-size: 22px; letter-spacing: 0.04em;
 @media (max-height: 500px) and (orientation: landscape) {
   #stage { right: calc(min(360px, 48vw) + 8px); }
   #hello { right: calc(min(360px, 48vw) + 8px); bottom: 12px; font-size: 14px; }
-  #offline { right: calc(min(360px, 48vw) + 16px); font-size: 13px; }
+  #offline, #busy { right: calc(min(360px, 48vw) + 16px); font-size: 13px; }
   #panel { top: 8px; bottom: 8px; right: calc(8px + env(safe-area-inset-right)); width: min(360px, 48vw); padding: 10px; gap: 6px; }
   h1 { font-size: 17px; }
   .mic { width: 44px; height: 44px; }

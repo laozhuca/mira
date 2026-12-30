@@ -10,7 +10,7 @@
   <link rel="icon" href="icon-512.png" sizes="512x512" type="image/png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <meta name="theme-color" content="#ff4f86" />
-  <link rel="stylesheet" href="style.css?v=16" />
+  <link rel="stylesheet" href="style.css?v=17" />
 </head>
 <body>
   <img id="bg" class="bg" src="bg/room-night.jpg" alt="" aria-hidden="true" />
@@ -33,12 +33,14 @@
   </section>
   <button id="vr" type="button" hidden title="View Mira in VR (Meta Quest)" aria-label="Enter VR">VR</button>
   <div id="hello" aria-live="polite"></div>
-  <div id="offline" role="alert" hidden><span id="offlinetext"></span> <button id="offlineretry" type="button">Retry</button></div>
+  <div id="offline" role="alert" hidden><i class="spin" aria-hidden="true"></i><span id="offlinetext"></span> <button id="offlineretry" type="button">Retry</button></div>
+  <div id="busy" role="status" hidden><i class="spin" aria-hidden="true"></i><span id="busytext"></span></div>
   <div id="credit">3D model: <a href="https://github.com/laozhuca/mira">Mira rig</a> · drag to go around her · pinch, scroll or double-click to zoom</div>
 
   <div id="loader" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
     <div class="loader-box">
       <h2>Mira</h2>
+      <i class="spin big" aria-hidden="true"></i>
       <div class="bar"><div id="loadbar"></div></div>
       <p id="loadtext">Loading Mira…</p>
       <small>Mira and her room download about 18 MB. Her other rooms and outfits (about 27 MB) are then saved in the background.</small>
@@ -104,6 +106,6 @@
     <form method="dialog"><button>OK</button></form>
   </dialog>
 
-  <script type="module" src="app.js?v=57"></script>
+  <script type="module" src="app.js?v=58"></script>
 </body>
 </html>

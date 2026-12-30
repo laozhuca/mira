@@ -180,7 +180,7 @@ export async function loadRig(canvas,progress){
    const shift=Math.tan(level)/(2*Math.tan(camera.fov*Math.PI/360))*stage.height;
    camera.setViewOffset(stage.width,stage.height,page.left-stage.left,page.top-stage.top+shift,page.width,page.height);
   }
-  else visitor?.update(view.notice&&performance.now()<view.notice.until?view.notice.text:'');
+  else visitor?.update(view.notice&&performance.now()<view.notice.until?view.notice.text:'',view.busy||'');
   // A headset draws twice: there the soft shadow follows every third frame.
   renderer.shadowMap.autoUpdate=!session||!(++frames%3);
   renderer.render(scene,camera);

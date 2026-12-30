@@ -44,6 +44,25 @@ export function createVisitor(renderer,scene,camera,rooms,mira,menu){
   sign.position.set(0,-.2,-1);sign.rotation.x=-.2;sign.renderOrder=40;sign.frustumCulled=false;camera.add(sign);
  }
 
+ // A turning circle while something loads or Mira thinks, in the same place.
+ let awaited='',turning=null;
+ function wait(text){
+  awaited=text;
+  if(turning){camera.remove(turning);for(const o of turning.children){o.material.map?.dispose();o.material.dispose();o.geometry.dispose()}turning=null}
+  if(!text)return;
+  const c=document.createElement('canvas');c.width=640;c.height=80;
+  const g=c.getContext('2d');g.font='600 40px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
+  const wide=Math.min(640,g.measureText(text).width+56);
+  g.fillStyle='rgba(16,13,26,.8)';g.beginPath();g.roundRect(320-wide/2,0,wide,80,40);g.fill();g.fillStyle='#fff';g.fillText(text,320,42,600);
+  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
+  const look={transparent:true,depthTest:false,depthWrite:false,toneMapped:false};
+  const ring=new T.Mesh(new T.RingGeometry(.026,.034,40,1,0,Math.PI*1.5),new T.MeshBasicMaterial({color:0xc9b6ff,...look}));
+  const label=new T.Mesh(new T.PlaneGeometry(.32,.04),new T.MeshBasicMaterial({map,...look}));
+  label.position.y=-.065;turning=new T.Group();turning.add(ring,label);turning.position.set(0,-.17,-1);turning.scale.setScalar(1.6);
+  for(const o of turning.children){o.renderOrder=39;o.frustumCulled=false}
+  camera.add(turning);
+ }
+
  const open=(x,z)=>{
   const i=Math.floor((x-X0)/step),row=rows[rooms.name]?.[Math.floor((z-Z0)/step)];
   return i>=0&&!!row&&!!(parseInt(row[i>>2]||'0',16)&(8>>(i&3)));
@@ -109,8 +128,11 @@ export function createVisitor(renderer,scene,camera,rooms,mira,menu){
  return {
   // this trigger or pinch pressed a button or points at the floor, so it isn't for talking
   took:source=>buttons.took(source)||pointsToWalk(source),
-  update(warning){
+  update(warning,busy){
    if(warning!==warned)warn(warning);
+   if(warning)busy=''; // one sign at a time
+   if(busy!==awaited)wait(busy);
+   if(turning)turning.children[0].rotation.z=-performance.now()/130;
    const frame=renderer.xr.getFrame(),pose=frame?.getViewerPose(space);if(!pose)return;
    const {position:p,orientation:o}=pose.transform;head.set(p.x,p.y,p.z);q.set(o.x,o.y,o.z,o.w);
    // the first poses can be guesses, until the headset has found the floor
@@ -140,7 +162,7 @@ export function createVisitor(renderer,scene,camera,rooms,mira,menu){
   },
   end(){
    space.removeEventListener('reset',reset);for(const [n,f] of events)session.removeEventListener(n,f);
-   warn('');buttons.dispose();rooms.far(null);origin.remove(camera);camera.scale.setScalar(1);scene.remove(origin,ring,line);
+   warn('');wait('');buttons.dispose();rooms.far(null);origin.remove(camera);camera.scale.setScalar(1);scene.remove(origin,ring,line);
   },
  };
 }
