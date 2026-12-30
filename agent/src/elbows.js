@@ -132,5 +132,7 @@ export function elbows(body,nodes){
   for(const skin of skins)sculpt(skin);
   each((layer,version)=>{layer.version=version});
  }
- return {fit,update};
+ // Forget a garment that is put away.
+ const drop=mesh=>{for(let i=skins.length;i--;)if(skins[i].mesh===mesh)skins.splice(i,1)};
+ return {fit,drop,update};
 }

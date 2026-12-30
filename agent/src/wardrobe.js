@@ -2,7 +2,7 @@ import * as T from 'three';
 
 // Garment packs contain only skin weights, materials and sparse cloth deformations.
 // All looks use the already animated Sage skeleton, including the secondary motion.
-export function wardrobe(root,nodes,load,fit){
+export function wardrobe(root,nodes,load,fit,drop){
  const body=nodes.Midnight,lining=body.material.map;
  const sage={parts:root.children.filter(o=>o.name.startsWith('Wear_Sage_')),map:lining,update(){}};
  const looks=new Map([['sage',Promise.resolve(sage)]]),textures=new Map();
@@ -28,6 +28,21 @@ export function wardrobe(root,nodes,load,fit){
   }
   return {parts,map,update};
  }
+ // Only what she wears stays in memory (and her first dress, which comes with her model): a headset can't hold it all.
+ function putAway(worn){
+  for(const [key,look] of looks){
+   if(key==='sage'||key===worn)continue;
+   looks.delete(key); // at once: whoever asks for it from now on loads it afresh
+   look.then(l=>{
+    for(const o of l.parts){
+     root.remove(o);drop(o);o.geometry.dispose();
+     for(const t of Object.values(o.material))if(t?.isTexture){t.dispose();t.source.data?.close?.()}
+    }
+   }).catch(()=>{});
+  }
+  for(const [id,cloth] of textures)cloth.then(t=>{if(t!==current.map){if(textures.get(id)===cloth)textures.delete(id);t.dispose()}}).catch(()=>{});
+  if(lining!==current.map)lining.dispose(); // sent to the graphics card again when it is needed
+ }
  async function wear(key){
   if(!['sage','amber','cocoa','riviera','vamp'].includes(key))throw Error('Unknown look');
   const id=++request;
@@ -39,6 +54,7 @@ export function wardrobe(root,nodes,load,fit){
   for(const o of next.parts){if(o.parent!==root)root.add(o);o.visible=true}
   body.material.map=next.map;
   current=next;
+  putAway(key);
   return true;
  }
  return {wear,update:()=>current.update()};

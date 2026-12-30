@@ -48,6 +48,16 @@ void main(){
  #include <colorspace_fragment>
 }`;
 
+// Only the room she is in stays in memory: a headset can't hold them all.
+function release(loaded){
+ loaded.then(o=>{
+  const free=t=>{t?.dispose();t?.source.data?.close?.()};
+  if(o.isTexture)free(o);
+  else o.traverse(m=>{if(m.isMesh){m.geometry.dispose();free(m.material.uniforms.map.value)}});
+ }).catch(()=>{});
+}
+function keepOnly(cache,name){for(const [key,p] of cache)if(key!==name){cache.delete(key);release(p)}}
+
 export function createRooms(scene,horizonHeight){
  const day={value:new T.Vector3()},lamp={value:new T.Vector3()},mood={value:new T.Vector3(1,1,1)};
  const models=new Map(),views=new Map(),loader=new GLTFLoader(),pictures=new T.TextureLoader();
@@ -104,6 +114,7 @@ export function createRooms(scene,horizonHeight){
    const u=outside.material.uniforms;u.map.value=picture;u.turn.value.set(...picture.userData.turn);u.sky.value.set(t.sky);u.top.value=out==='forest'?.95:.72;
    tall=h*(DOWN+1);middle=horizonHeight+h*(.5-HORIZON[out])-h*DOWN/2;outside.visible=true;far(null);
    scene.background=new T.Color(t.sky);
+   keepOnly(models,name);keepOnly(views,out+'-'+when);
   },
   // height of the surface under Mira's feet
   get ground(){return ground},

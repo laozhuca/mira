@@ -27,7 +27,9 @@ async function model(progress,path='./rig.bin'){
  const {raw,spec,n,jpg}=unpack(packed);
  progress(.9);
  const file=await sparseLoader(new GLTFLoader(),jpg).parseAsync(raw.buffer,'');
- return {file,update:sparseUpdates(file,spec,raw,n)};
+ const update=sparseUpdates(file,spec,raw,n);
+ file.parser=null; // it holds a second copy of the whole model
+ return {file,update};
 }
 
 export async function loadRig(canvas,progress){
@@ -113,10 +115,10 @@ export async function loadRig(canvas,progress){
  const base=new Map();
  for(const bone of [head,spine,nodes.mixamorigLeftArm,nodes.mixamorigRightArm,nodes.mixamorigLeftForeArm,nodes.mixamorigRightForeArm])base.set(bone,bone.quaternion.clone());
  const joints=elbows(nodes.Midnight,nodes);
- const clothes=wardrobe(root,nodes,key=>model(()=>{},'./wardrobe/'+key+'.bin'),joints.fit);
+ const clothes=wardrobe(root,nodes,key=>model(()=>{},'./wardrobe/'+key+'.bin'),joints.fit,joints.drop);
  const performanceRig=motion(nodes,period);
  const {sample,mix,clips}=performanceRig;
- let lastLight=-1,lastRoom=null,session=null,visitor=null;
+ let frames=0,lastLight=-1,lastRoom=null,session=null,visitor=null;
  const spot=new T.Vector3(); // where she stands
  function render(pose,body){
   const t=body.entry,walk=1-ease((t-period-.54)/1.7);
@@ -178,6 +180,8 @@ export async function loadRig(canvas,progress){
    camera.setViewOffset(stage.width,stage.height,page.left-stage.left,page.top-stage.top+shift,page.width,page.height);
   }
   else visitor?.update();
+  // A headset draws twice: there the soft shadow follows every third frame.
+  renderer.shadowMap.autoUpdate=!session||!(++frames%3);
   renderer.render(scene,camera);
  }
  const rig={view,wear:clothes.wear,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};

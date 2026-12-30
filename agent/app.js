@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=29';
+import { Avatar } from './avatar.js?v=30';
 import { keyframes } from './lipsync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -156,7 +156,7 @@ setInterval(showBackground, 60000);
 // points where to go. The same buttons float above both hands: tilt a hand up to point at one and
 // pull its trigger or pinch, or touch it with the other hand's fingertip.
 const vrMenu = [
-  { label: 'Room', icon: '🏠', items: SCENES.map((name, n) => ({ label: { room: 'Living room' }[name] || name[0].toUpperCase() + name.slice(1), image: `bg/${name}-day.jpg`, pick: () => setScene(n), on: () => scene === n })) },
+  { label: 'Room', icon: '🏠', items: SCENES.map((name, n) => ({ label: { room: 'Living room' }[name] || name[0].toUpperCase() + name.slice(1), image: `bg/small/${name}.jpg`, pick: () => setScene(n), on: () => scene === n })) },
   { label: 'Clothes', icon: '👗', items: Object.entries(outfits).map(([key, label]) => ({ label, image: `wardrobe/${key}.webp`, pick: () => dress(key), on: () => wearing === key })) },
 ];
 async function showVR() {
@@ -256,7 +256,10 @@ const APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(
 // memory, so on iPhones and iPads Mira speaks with the device's own voice and
 // her lips follow the words (see speakNative). ?kokoro forces Kokoro anyway.
 const FORCE_KOKORO = new URLSearchParams(location.search).has('kokoro');
-const PHONE_VOICE = APPLE && 'speechSynthesis' in window && !FORCE_KOKORO;
+// A headset's browser has no room for the backup voice and brain either: they take up to 2 GB
+// beside the VR scene, so there Mira waits for her server instead.
+const HEADSET = /OculusBrowser|Quest/.test(navigator.userAgent);
+const PHONE_VOICE = (APPLE || HEADSET) && 'speechSynthesis' in window && !FORCE_KOKORO;
 // Which voice Mira speaks with, chosen once her reply server has answered:
 // 'fish'   Fish Audio through her reply server (POST /speak), with word timings;
 // 'phone'  the device's own voice (iPhones and iPads, when Fish isn't available);
@@ -382,6 +385,7 @@ class Speaker {
     const server = await serverCheck;
     if (server && serverSpeech.has(server) && !FORCE_KOKORO) { voiceMode = 'fish'; this.server = server; }
     else if (PHONE_VOICE) voiceMode = 'phone';
+    else if (HEADSET && !FORCE_KOKORO) voiceMode = 'text';
     else { voiceMode = 'kokoro'; showLoad(); this.startKokoro(); return; }
     loadState.voice = 1; loadState.voiceDone = true; showLoad();
     if (voiceMode === 'fish') showVoicePicker();
@@ -950,8 +954,12 @@ async function healthy(server) {
 
 // The first server that answers, or null. Checking also wakes it from sleep.
 async function findServer() {
-  const answers = await Promise.all(servers.map(healthy));
-  return servers[answers.indexOf(true)] ?? null;
+  for (let tries = HEADSET ? 4 : 1; tries--;) {
+    const answers = await Promise.all(servers.map(healthy));
+    if (answers.includes(true)) return servers[answers.indexOf(true)];
+    if (tries) await new Promise((r) => setTimeout(r, 1500));
+  }
+  return null;
 }
 
 async function askServer(server) {
@@ -1003,6 +1011,7 @@ function startWorker() {
   };
 }
 function askBrowser() {
+  if (HEADSET) return Promise.resolve("Sorry, I can't reach my server right now. Could you try again in a moment?");
   if (!worker) startWorker();
   return new Promise((resolve) => {
     pendingReply = resolve;
@@ -1014,7 +1023,7 @@ function askBrowser() {
 // the browser model in the background instead.
 const serverCheck = findServer();
 serverCheck.then((server) => {
-  if (server) return;
+  if (server || HEADSET) return;
   navigator.storage?.persist?.().catch(() => {});
   try { startWorker(); worker.postMessage({ load: true }); } catch {}
 });
@@ -1145,7 +1154,7 @@ async function startSignIn() {
 startSignIn().then((on) => { if (!on) visitorChanged(); }, visitorChanged); // no sign-in here: greet from this browser's chat
 
 async function getAnswer() {
-  const server = await serverCheck;
+  const server = await serverCheck ?? (HEADSET ? await findServer() : null);
   if (server) {
     const answer = await askServer(server);
     if (answer) return answer;

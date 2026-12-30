@@ -45,7 +45,7 @@ export function sparseLoader(loader,jpg){
 export function sparseUpdates(file,spec,raw,n){
  const bindings=[];
  function view(Type,id,count){
-  return new Type(raw.buffer,28+n+spec.bufferViews[id].byteOffset,count);
+  return new Type(raw.buffer,28+n+spec.bufferViews[id].byteOffset,count).slice(); // a copy, so that the whole file can go
  }
  file.scene.traverse(obj=>{
   if(!obj.isSkinnedMesh||!obj.morphTargetInfluences)return;
@@ -86,5 +86,6 @@ export function sparseUpdates(file,spec,raw,n){
    });
   }
  });
+ file=spec=raw=null;
  return ()=>{for(const update of bindings)update()};
 }
