@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=31';
+import { Avatar } from './avatar.js?v=32';
 
 const $ = (id) => document.getElementById(id);
 const log = $('log'), statusEl = $('status'), micBtn = $('mic'), interimEl = $('interim');
@@ -177,7 +177,9 @@ avatar.load((f) => { loadState.avatar = f; showLoad(); })
     if (choices.has(savedLook) && savedLook!=='sage') dress(savedLook);
     const name = SCENES[scene], when = laTime();
     await avatar.setRoom(name, when).then(() => { shownRoom = `bg/${name}-${when}.jpg`; $('bg').hidden = true; }, (e) => { console.error(e); shownRoom = ''; });
-    loadState.avatar = 1; loadState.avatarDone = true; showLoad(); showVR(); })
+    loadState.avatar = 1; loadState.avatarDone = true; showLoad(); showVR();
+    // Her other rooms and outfits go to this browser's disk once she has arrived; only the ones in use are in memory.
+    if (!navigator.connection?.saveData) setTimeout(() => avatar.rig.keep(when), 12000); })
   .catch((e) => {
     console.error(e);
     $('loadtext').textContent = "Mira's avatar couldn't load. Please reload the page.";

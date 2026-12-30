@@ -1,14 +1,22 @@
 import * as T from 'three';
+import { load as stored } from './store.js';
 
 // Garment packs contain only skin weights, materials and sparse cloth deformations.
 // All looks use the already animated Sage skeleton, including the secondary motion.
+const PACKS=['amber','vamp','riviera','cocoa'],CLOTHS=['sand','swim'];
+export const packUrl=key=>new URL('./wardrobe/'+key+'.bin?v=1',import.meta.url).href;
+const clothUrl=id=>new URL('./wardrobe/'+id+'.jpg?v=1',import.meta.url).href;
+export const garmentFiles=()=>[...PACKS.map(packUrl),...CLOTHS.map(clothUrl)];
+
 export function wardrobe(root,nodes,load,fit,drop){
  const body=nodes.Midnight,lining=body.material.map;
  const sage={parts:root.children.filter(o=>o.name.startsWith('Wear_Sage_')),map:lining,update(){}};
  const looks=new Map([['sage',Promise.resolve(sage)]]),textures=new Map();
  let current=sage,request=0;
  function fabric(id){
-  if(!textures.has(id))textures.set(id,new T.TextureLoader().loadAsync(new URL('./wardrobe/'+id+'.jpg',import.meta.url).href).then(t=>{
+  if(!textures.has(id))textures.set(id,stored(clothUrl(id)).then(r=>r.blob()).then(async b=>{
+   const link=URL.createObjectURL(b);try{return await new T.TextureLoader().loadAsync(link)}finally{URL.revokeObjectURL(link)}
+  }).then(t=>{
    t.flipY=lining.flipY;t.colorSpace=lining.colorSpace;t.wrapS=lining.wrapS;t.wrapT=lining.wrapT;
    return t;
   }).catch(e=>{textures.delete(id);throw e}));
@@ -41,7 +49,9 @@ export function wardrobe(root,nodes,load,fit,drop){
    }).catch(()=>{});
   }
   for(const [id,cloth] of textures)cloth.then(t=>{if(t!==current.map){if(textures.get(id)===cloth)textures.delete(id);t.dispose()}}).catch(()=>{});
-  if(lining!==current.map)lining.dispose(); // sent to the graphics card again when it is needed
+  // These go to the graphics card again when they are needed.
+  if(lining!==current.map)lining.dispose();
+  if(current!==sage)for(const o of sage.parts){o.geometry.dispose();for(const t of Object.values(o.material))if(t?.isTexture&&t!==lining)t.dispose()}
  }
  async function wear(key){
   if(!['sage','amber','cocoa','riviera','vamp'].includes(key))throw Error('Unknown look');

@@ -1,4 +1,5 @@
-import { wardrobe } from './wardrobe.js';
+import { wardrobe, packUrl, garmentFiles } from './wardrobe.js';
+import { load, save } from './store.js';
 import { motion } from './motion.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -12,8 +13,8 @@ const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>T.MathUtils.smootherstep(x,0,1);
 // Mira's eyes are 1.78 m up; the camera sits a little above them.
 const CAMERA_HEIGHT=1.9,LENS=30;
-async function model(progress,path='./rig.bin'){
- const response=await fetch(new URL(path,import.meta.url));
+async function model(progress,pack){
+ const response=pack?await load(pack):await fetch(new URL('./rig.bin',import.meta.url));
  if(!response.ok)throw Error('Model '+response.status);
  const size=Number(response.headers.get('content-length'))||15000000;
  let received=0;const chunks=[];
@@ -115,7 +116,7 @@ export async function loadRig(canvas,progress){
  const base=new Map();
  for(const bone of [head,spine,nodes.mixamorigLeftArm,nodes.mixamorigRightArm,nodes.mixamorigLeftForeArm,nodes.mixamorigRightForeArm])base.set(bone,bone.quaternion.clone());
  const joints=elbows(nodes.Midnight,nodes);
- const clothes=wardrobe(root,nodes,key=>model(()=>{},'./wardrobe/'+key+'.bin'),joints.fit,joints.drop);
+ const clothes=wardrobe(root,nodes,key=>model(()=>{},packUrl(key)),joints.fit,joints.drop);
  const performanceRig=motion(nodes,period);
  const {sample,mix,clips}=performanceRig;
  let frames=0,lastLight=-1,lastRoom=null,session=null,visitor=null;
@@ -184,7 +185,9 @@ export async function loadRig(canvas,progress){
   renderer.shadowMap.autoUpdate=!session||!(++frames%3);
   renderer.render(scene,camera);
  }
- const rig={view,wear:clothes.wear,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
+ // Put every room and outfit on disk, one at a time, so that a change needs no download.
+ const keep=async when=>{for(const url of [...rooms.files(when),...garmentFiles()])await save(url).catch(()=>{})};
+ const rig={view,keep,wear:clothes.wear,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
  if(navigator.xr){
   rig.enterXR=async(tick,end,menu=[])=>{
    const xr=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']});

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { load } from './store.js';
 
 // Mira's rooms: small models with the light already baked into them (COLOR_0 = sqrt(light/4):
 // red daylight, green lamplight, blue the glow of the lamps), so one model serves every hour.
@@ -78,7 +79,7 @@ export function createRooms(scene,horizonHeight){
  outside.renderOrder=-10;outside.frustumCulled=false;outside.visible=false;scene.add(outside);
  function model(name){
   if(!models.has(name)){
-   const p=loader.loadAsync(url(name+'.glb')).then(({scene:g})=>{
+   const p=load(url(name+'.glb')).then(r=>r.arrayBuffer()).then(b=>loader.parseAsync(b,'')).then(({scene:g})=>{
     g.traverse(o=>{
      if(!o.isMesh)return;
      const m=o.material;m.map.anisotropy=4;
@@ -92,7 +93,9 @@ export function createRooms(scene,horizonHeight){
  }
  function view(name){
   if(!views.has(name)){
-   const p=pictures.loadAsync(url('view-'+name+'.jpg')).then(t=>{
+   const p=load(url('view-'+name+'.jpg')).then(r=>r.blob()).then(async b=>{
+    const link=URL.createObjectURL(b);try{return await pictures.loadAsync(link)}finally{URL.revokeObjectURL(link)}
+   }).then(t=>{
     t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;
     if(name.startsWith(ROUND)){t.wrapS=T.RepeatWrapping;t.userData.turn=[-1,1]}
     else{t.wrapS=T.MirroredRepeatWrapping;t.userData.turn=[-4,2.5]}
@@ -116,6 +119,8 @@ export function createRooms(scene,horizonHeight){
    scene.background=new T.Color(t.sky);
    keepOnly(models,name);keepOnly(views,out+'-'+when);
   },
+  // every room, and the views at this time of day
+  files:when=>[...Object.keys(VIEW).map(name=>url(name+'.glb')),...new Set(Object.values(VIEW).map(v=>url('view-'+v+'-'+when+'.jpg')))],
   // height of the surface under Mira's feet
   get ground(){return ground},
   get name(){return place},
