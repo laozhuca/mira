@@ -44,5 +44,5 @@ for w in ('day', 'morning', 'twilight', 'night'):
     Image.fromarray((pano * 255).round().astype('u1')).save(f'{OUT}/view-patio-{w}.jpg', quality=84, optimize=True, progressive=True)
     a = Image.open(f'pano/forest-{w}.jpg').convert('RGB').resize((2048, 868), Image.LANCZOS)
     a = 255 * (np.asarray(a, 'f4') / 255) ** {'day': .8, 'morning': .85, 'twilight': .8, 'night': 1}[w]
-    a = Image.fromarray((a * ([.5, .62, .78] if w == 'night' else 1)).round().astype('u1'))
+    a = Image.fromarray((a * ([.17, .24, .38] if w == 'night' else 1)).round().astype('u1'))
     a.save(f'{OUT}/view-forest-{w}.jpg', quality=80, optimize=True, progressive=True)

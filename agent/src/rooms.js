@@ -51,7 +51,7 @@ void main(){
 export function createRooms(scene,horizonHeight){
  const day={value:new T.Vector3()},lamp={value:new T.Vector3()},mood={value:new T.Vector3(1,1,1)};
  const models=new Map(),views=new Map(),loader=new GLTFLoader(),pictures=new T.TextureLoader();
- const url=file=>new URL('./rooms/'+file+'?v=2',import.meta.url).href;
+ const url=file=>new URL('./rooms/'+file+'?v=3',import.meta.url).href;
  const state={mira:TIMES.day.mira,power:1};
  let free=null,ground=0,place='',tall=1,middle=0;
  // In VR the view goes with the visitor and is bigger, so it stays far away as they walk.
