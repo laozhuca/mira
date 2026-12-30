@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { unpack, sparseLoader, sparseUpdates } from './packed.js';
 import { createRooms } from './rooms.js';
-import { createVisitor, pointsToWalk } from './vr.js';
+import { createVisitor } from './vr.js';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>T.MathUtils.smootherstep(x,0,1);
@@ -179,16 +179,16 @@ export async function loadRig(canvas,progress){
  }
  const rig={view,wear:clothes.wear,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
  if(navigator.xr){
-  rig.enterXR=async(tick,end)=>{
+  rig.enterXR=async(tick,end,menu=[])=>{
    const xr=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']});
    renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType(xr.enabledFeatures?.includes('local-floor')?'local-floor':'local');
    await renderer.xr.setSession(xr);session=xr;
-   visitor=createVisitor(renderer,scene,camera,rooms,spot);
+   visitor=createVisitor(renderer,scene,camera,rooms,spot,menu);
    renderer.setAnimationLoop(tick);
    xr.addEventListener('end',()=>{renderer.setAnimationLoop(null);renderer.xr.enabled=false;visitor.end();visitor=session=null;end()},{once:true});
    return xr;
   };
-  rig.pointsToWalk=pointsToWalk;
+  rig.tookXR=source=>!!visitor?.took(source);
   rig.exitXR=()=>session?.end();
  }
  return rig;

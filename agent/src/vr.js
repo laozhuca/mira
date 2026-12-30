@@ -1,5 +1,6 @@
 import * as T from 'three';
 import floors from './floors.json';
+import { createButtons } from './vr-buttons.js';
 
 // The visitor in VR. The rooms and Mira are built large (her eyes are 1.78 m up); in the headset
 // everything is scaled so that hers are at 1.55 m, and a visitor who sits is raised to standing height.
@@ -7,11 +8,11 @@ const SCALE=1.78/1.55,EYES=1.6,LOW=1,HIGH=2.1;
 const SPEED=1.5,TURN=Math.PI/6,NEAR=.45,START=[0,2.1]; // m/s, one turn of the stick, how close to Mira, where they arrive
 const {step,x:X0,z:Z0,rows}=floors;
 
-export const isHand=source=>!!source.hand||source.profiles.some(p=>/hand/.test(p));
+const isHand=source=>!!source.hand||source.profiles.some(p=>/hand/.test(p));
 // With bare hands the right pinch talks and the left one points at where to go.
-export const pointsToWalk=source=>isHand(source)&&source.handedness==='left';
+const pointsToWalk=source=>isHand(source)&&source.handedness==='left';
 
-export function createVisitor(renderer,scene,camera,rooms,mira){
+export function createVisitor(renderer,scene,camera,rooms,mira,menu){
  const origin=new T.Group(),up=new T.Vector3(0,1,0),head=new T.Vector3(),look=new T.Vector3(),q=new T.Quaternion(),v=new T.Vector3(),dir=new T.Vector3();
  origin.scale.setScalar(SCALE);scene.add(origin);origin.add(camera);
  const ring=new T.Mesh(new T.RingGeometry(.17,.23,40),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false,toneMapped:false}));
@@ -19,7 +20,12 @@ export function createVisitor(renderer,scene,camera,rooms,mira){
  const line=new T.Line(new T.BufferGeometry().setFromPoints([v,v]),new T.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.6,toneMapped:false}));
  line.frustumCulled=false;line.visible=false;scene.add(ring,line);
  const session=renderer.xr.getSession(),space=renderer.xr.getReferenceSpace();
- let placed=false,guessed=false,lift=0,last=0,turned=false,aim=null,goal=null;
+ let room=rooms.name,placed=false,guessed=false,lift=0,last=0,turned=false,aim=null,goal=null;
+
+ const rise=by=>{lift=Math.max(LOW-head.y,Math.min(HIGH-head.y,lift+by))};
+ const buttons=createButtons(origin,session,space,[...menu,
+  {label:'Taller',icon:'⬆',pick:()=>rise(.05)},{label:'Shorter',icon:'⬇',pick:()=>rise(-.05)},
+  {label:'Exit VR',icon:'✕',pick:()=>session.end()}]);
 
  const open=(x,z)=>{
   const i=Math.floor((x-X0)/step),row=rows[rooms.name]?.[Math.floor((z-Z0)/step)];
@@ -49,8 +55,11 @@ export function createVisitor(renderer,scene,camera,rooms,mira){
  }
  const reset=()=>{placed=false};
  space.addEventListener('reset',reset);
- const begin=e=>{if(e.type==='squeezestart'||pointsToWalk(e.inputSource))aim=e.inputSource};
- const finish=e=>{if(aim!==e.inputSource)return;if(goal)stand(...goal);aim=goal=null};
+ const begin=e=>{
+  if(e.type==='selectstart'&&buttons.start(e.inputSource))return;
+  if(e.type==='squeezestart'||pointsToWalk(e.inputSource))aim=e.inputSource;
+ };
+ const finish=e=>{if(e.type==='selectend')buttons.end(e.inputSource);if(aim!==e.inputSource)return;if(goal)stand(...goal);aim=goal=null};
  const events=[['squeezestart',begin],['selectstart',begin],['squeezeend',finish],['selectend',finish]];
  for(const [n,f] of events)session.addEventListener(n,f);
 
@@ -80,6 +89,8 @@ export function createVisitor(renderer,scene,camera,rooms,mira){
   ring.visible=line.visible=!!goal;
  }
  return {
+  // this trigger or pinch pressed a button or points at the floor, so it isn't for talking
+  took:source=>buttons.took(source)||pointsToWalk(source),
   update(){
    const frame=renderer.xr.getFrame(),pose=frame?.getViewerPose(space);if(!pose)return;
    const {position:p,orientation:o}=pose.transform;head.set(p.x,p.y,p.z);q.set(o.x,o.y,o.z,o.w);
@@ -87,14 +98,16 @@ export function createVisitor(renderer,scene,camera,rooms,mira){
    if(!placed||(guessed&&!pose.emulatedPosition))place();
    guessed=pose.emulatedPosition;
    const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
+   if(rooms.name!==room){ // another room: somewhere to stand in it
+    room=rooms.name;here();const {x,z}=v;if(!free(x,z)){const [spot]=nearest(x,z);if(spot)stand(...spot)}
+   }
    let turn=0;
    for(const source of session.inputSources){
     const axes=source.gamepad?.axes;if(!axes||axes.length<4||isHand(source))continue;
-    const x=axes[2],y=axes[3],push=Math.hypot(x,y);
-    if(source.handedness==='right'){
-     if(Math.abs(x)>.6&&Math.abs(x)>Math.abs(y))turn=-Math.sign(x);
-     else if(Math.abs(y)>.6)lift=Math.max(LOW-head.y,Math.min(HIGH-head.y,lift-Math.sign(y)*.4*dt));
-    }else if(push>.15){
+    // Either stick walks; the right one turns when pushed sideways, so it is enough on its own.
+    const right=source.handedness==='right',y=axes[3],x=right?0:axes[2],side=right?axes[2]:0,push=Math.hypot(x,y);
+    if(Math.abs(side)>Math.abs(y)){if(Math.abs(side)>.6)turn=-Math.sign(side)}
+    else if(push>.15){
      look.set(0,0,-1).applyQuaternion(q).applyAxisAngle(up,origin.rotation.y);
      const a=Math.atan2(-look.x,-look.z),far=SPEED*SCALE*dt*Math.min(1,(push-.15)/.8)/push;
      walk((x*Math.cos(a)+y*Math.sin(a))*far,(y*Math.cos(a)-x*Math.sin(a))*far);
@@ -103,12 +116,12 @@ export function createVisitor(renderer,scene,camera,rooms,mira){
    if(turn&&!turned){here();const {x,z}=v;origin.rotation.y+=turn*TURN;stand(x,z)}
    turned=!!turn;
    origin.position.y=lift*SCALE;
-   point(frame);
+   point(frame);buttons.update(frame,head,dt,!!aim);
    here();v.y=EYES*SCALE;rooms.far(v);
   },
   end(){
    space.removeEventListener('reset',reset);for(const [n,f] of events)session.removeEventListener(n,f);
-   rooms.far(null);origin.remove(camera);camera.scale.setScalar(1);scene.remove(origin,ring,line);
+   buttons.dispose();rooms.far(null);origin.remove(camera);camera.scale.setScalar(1);scene.remove(origin,ring,line);
   },
  };
 }

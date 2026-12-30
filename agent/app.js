@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=24';
+import { Avatar } from './avatar.js?v=25';
 import { keyframes } from './lipsync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -151,9 +151,14 @@ setScene(scene);
 setInterval(showBackground, 60000);
 
 // VR on Meta Quest (WebXR): the visitor stands in Mira's room, at her height even when seated.
-// Left stick walks, right stick turns (sideways) and changes height (up, down); hold a grip to point
-// at the floor and let go to step there. A trigger talks. With bare hands the right pinch talks and
-// the left one points where to go. The headset's menu button leaves.
+// Either stick walks, and the right one turns when pushed sideways; hold a grip to point at the floor
+// and let go to step there. A trigger talks. With bare hands the right pinch talks and the left one
+// points where to go. The same buttons float above both hands: tilt a hand up to point at one and
+// pull its trigger or pinch, or touch it with the other hand's fingertip.
+const vrMenu = [
+  { label: 'Room', icon: '🏠', items: SCENES.map((name, n) => ({ label: { room: 'Living room' }[name] || name[0].toUpperCase() + name.slice(1), image: `bg/${name}-day.jpg`, pick: () => setScene(n), on: () => scene === n })) },
+  { label: 'Clothes', icon: '👗', items: Object.entries(outfits).map(([key, label]) => ({ label, image: `wardrobe/${key}.webp`, pick: () => dress(key), on: () => wearing === key })) },
+];
 async function showVR() {
   if (!avatar.canVR()) return;
   try { if (await navigator.xr.isSessionSupported('immersive-vr')) $('vr').hidden = false; } catch { /* no VR here */ }
@@ -161,9 +166,9 @@ async function showVR() {
 $('vr').onclick = async () => {
   if (avatar.inVR()) { avatar.exitVR(); return; }
   try {
-    const session = await avatar.enterVR(() => { $('vr').textContent = 'VR'; });
+    const session = await avatar.enterVR(() => { $('vr').textContent = 'VR'; }, vrMenu);
     $('vr').textContent = 'Exit';
-    session.addEventListener('select', (e) => { if (!avatar.pointsToWalk(e.inputSource)) micBtn.click(); });
+    session.addEventListener('select', (e) => { if (!avatar.tookVR(e.inputSource)) micBtn.click(); });
   } catch (e) { addMsg('error', `Couldn't start VR: ${e.message || e}`); }
 };
 

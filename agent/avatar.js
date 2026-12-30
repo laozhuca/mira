@@ -12,7 +12,7 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=17';
+import { loadRig } from './rig.js?v=18';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
@@ -181,9 +181,10 @@ export class Avatar {
   // Meta Quest and other headsets: stereo 3D, one view per eye.
   canVR() { return !!this.rig?.enterXR; }
   inVR() { return !!this.rig?.inXR(); }
-  enterVR(onEnd) { return this.rig.enterXR((ms) => this.tick(ms), onEnd); }
-  // This hand's pinch points at where to walk, so it isn't for talking.
-  pointsToWalk(source) { return this.rig.pointsToWalk(source); }
+  // menu: buttons that float at both hands (src/vr-buttons.js).
+  enterVR(onEnd, menu) { return this.rig.enterXR((ms) => this.tick(ms), onEnd, menu); }
+  // This press was for a floating button or for walking, not for talking.
+  tookVR(source) { return this.rig.tookXR(source); }
   exitVR() { this.rig?.exitXR(); }
 
   // The 3D room around her: its name and the time of day.
