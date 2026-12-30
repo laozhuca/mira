@@ -12,7 +12,7 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=27';
+import { loadRig } from './rig.js?v=28';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
@@ -130,6 +130,29 @@ export class Avatar {
     this.circle = null;
     this.close = this.framing;
     this.hello();
+  }
+
+  // Her wrists: they hardly move while she stands, turn and tilt while she talks, and now and
+  // then one hand rolls once around. Angles in radians, see src/wrists.js.
+  wristsAt(t, dt, talking) {
+    this.wristMix = (this.wristMix || 0) + ((talking ? 1 : 0) - (this.wristMix || 0)) * (1 - Math.exp(-dt * 2.4));
+    if (talking && !(t < this.nextRoll)) {
+      if (this.nextRoll && this.wristMix > 0.8) this.rolling = { hand: this.rolling?.hand ? 0 : 1, start: t };
+      this.nextRoll = t + (this.rolling?.start === t ? 5.5 + Math.random() * 4 : 1.8);
+    }
+    const m = this.wristMix;
+    return [0, 1].map((hand) => {
+      const p = hand * 2.1, wave = (speed, phase) => Math.sin(t * speed + p + phase);
+      let back = 0.035 * wave(0.7, 0) * (1 - m) + m * (0.15 * wave(1.9, 0.4) + 0.07 * wave(3.1, 2));
+      let side = 0.025 * wave(0.53, 1) * (1 - m) + m * (0.1 * wave(1.45, 1.7) + 0.05 * wave(2.7, 0));
+      let turn = 0.06 * wave(0.41, 2) * (1 - m) + m * (0.12 + 0.36 * wave(1.1, 0.9) + 0.16 * wave(2.2, 2.6));
+      const u = this.rolling?.hand === hand ? (t - this.rolling.start) / 1.9 : 1;
+      if (u < 1) {
+        const a = 2 * Math.PI * ease(u) * 1.25, k = m * Math.sin(Math.PI * u) ** 2;
+        back = back * (1 - k) + 0.5 * Math.cos(a) * k; side = side * (1 - k) + 0.36 * Math.sin(a) * k; turn += 0.35 * Math.sin(a + 0.8) * k;
+      }
+      return [back, side, turn];
+    });
   }
 
   // Which body clip should be playing, and the pose it gives.
@@ -319,6 +342,7 @@ export class Avatar {
     view.yaw -= Math.round(view.yaw / (2 * Math.PI)) * 2 * Math.PI;
     if (this.home) { view.yaw *= Math.exp(-dt * 3); view.tilt *= Math.exp(-dt * 3); }
     const body = this.bodyAt(t, this.mood === 'speaking' || talking);
+    pose.wrists = this.wristsAt(t, dt, !!this.act && this.act.clip !== ENTRANCE);
     // All of her while she walks on, then closer for the conversation.
     const arrived = this.arrived = this.entered && (!this.act || this.act.clip !== ENTRANCE || t - this.act.start > this.rig.clips[ENTRANCE].duration - .55);
     if (arrived && !this.landed) {

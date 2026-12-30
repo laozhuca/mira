@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { unpack, sparseLoader, sparseUpdates } from './packed.js';
 import { elbows } from './elbows.js';
+import { wrists } from './wrists.js';
 import { createRooms } from './rooms.js';
 import { createVisitor } from './vr.js';
 
@@ -115,7 +116,7 @@ export async function loadRig(canvas,progress){
  const axis=new T.Vector3(...jaw.userData.hingeAxis).normalize();
  const base=new Map();
  for(const bone of [head,spine,nodes.mixamorigLeftArm,nodes.mixamorigRightArm,nodes.mixamorigLeftForeArm,nodes.mixamorigRightForeArm])base.set(bone,bone.quaternion.clone());
- const joints=elbows(nodes.Midnight,nodes);
+ const moveWrists=wrists(nodes.Midnight,nodes),joints=elbows(nodes.Midnight,nodes);
  const clothes=wardrobe(root,nodes,key=>model(()=>{},packUrl(key)),joints.fit,joints.drop);
  const performanceRig=motion(nodes,period);
  const {sample,mix,clips}=performanceRig;
@@ -126,6 +127,7 @@ export async function loadRig(canvas,progress){
   for(const [bone,rot] of base)bone.quaternion.copy(rot);
   for(const apply of tracks)apply(t,walk);
   const away=performanceRig.apply(body,root);
+  if(pose.wrists)moveWrists(pose.wrists);
   const center=nodes.mixamorigHips.position.clone().applyQuaternion(root.quaternion);spot.copy(center);
   above.position.set(center.x-.9,6,center.z-1.5);above.target.position.set(center.x,.4,center.z);
   floor.position.set(center.x,rooms.ground+.002,center.z);for(const c of contact)c.position.y=rooms.ground+.003;

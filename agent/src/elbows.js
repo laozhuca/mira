@@ -7,9 +7,13 @@ import data from './elbows.json';
 //  turn - the upper arm's lower end, turned so that the elbow always folds the way an elbow can
 //  half - halfway through the bend
 //  fore - the forearm at the elbow, without the turning of the hand, which builds up towards the wrist
+// Four more carry the wrist. A forearm turns along its whole length, one bone rolling over the other, so
+//  roll1-3 - share all the turning of forearm and hand between elbow and wrist, a third each
+//  wrist1-3 - follow the curve of the wrist, a quarter of its bend each
 // On top of them the skin takes sculpted shapes, stored for seven angles in elbows.json. They were fitted
 // to the outlines of bent arms painted by Gemini and built by Meshy.
 const JOINT=.055,CORE=.004; // how far the half bone reaches along the arm on either side of the elbow (m)
+const CUFF=.056; // the length of the wrist, over which the hand bends
 const EDGE=.115; // and the sculpted shapes
 const smooth=T.MathUtils.smoothstep;
 const FOLD=new T.Vector3(-.905,-.425,0); // the hinge of the left elbow in the bind pose
@@ -35,11 +39,14 @@ export function elbows(body,nodes){
   const hinge=FOLD.clone();if(side==='Right')hinge.y*=-1;
   hinge.transformDirection(local);hinge.addScaledVector(u,-hinge.dot(u)).normalize();
   const straight=new T.Quaternion().setFromRotationMatrix(m.multiplyMatrices(local,F)).invert();
-  const first=skeleton.bones.length,helpers=['Turn','Half','Fore'].map(name=>{
+  const first=skeleton.bones.length,helpers=['Turn','Half','Fore','Roll1','Roll2','Roll3','Wrist1','Wrist2','Wrist3'].map(name=>{
    const bone=new T.Bone();bone.name=side+name;bone.matrixAutoUpdate=false;
-   skeleton.bones.push(bone);skeleton.boneInverses.push(skeleton.boneInverses[a].clone());return bone;
+   skeleton.bones.push(bone);skeleton.boneInverses.push(skeleton.boneInverses[name.startsWith('Wrist')?f:a].clone());return bone;
   });
-  arms.push({arm,fore,e,u,r,hinge,front:hinge.clone().cross(u),straight,helpers,a,f,first,elbow,along,reach,shape:shapes(data[side]),bend:0});
+  // and the wrist in the forearm's
+  const near=new T.Matrix4().copy(F).invert(),w=wrist.clone().applyMatrix4(near),axis=wrist.clone().sub(elbow).normalize(),spin=axis.clone().transformDirection(near);
+  const flat=new T.Quaternion().setFromRotationMatrix(m.multiplyMatrices(near,H)).invert();
+  arms.push({hand,h,w,axis,spin,flat,wrist,arm,fore,e,u,r,hinge,front:hinge.clone().cross(u),straight,helpers,a,f,first,elbow,along,reach,shape:shapes(data[side]),bend:0});
  }
  skeleton.boneTexture?.dispose();skeleton.boneTexture=null;skeleton.init();
 
@@ -48,16 +55,23 @@ export function elbows(body,nodes){
   const {geometry}=mesh,{position,skinIndex,skinWeight}=geometry.attributes;
   const index=new Uint16Array(skinIndex.count*4),weight=new Float32Array(index.length);
   for(let i=0;i<index.length;i++){index[i]=skinIndex.getComponent(i>>2,i&3);weight[i]=skinWeight.getComponent(i>>2,i&3)}
-  for(const {a,f,first,elbow,along,reach,shape} of arms){
+  for(const {a,f,h,first,elbow,wrist,axis,along,reach,shape} of arms){
    const near=[];
    for(let i=0;i<position.count;i++){
-    let own=0;const parts=[];
-    for(let k=i*4;k<i*4+4;k++)if(index[k]===a||index[k]===f)own+=weight[k];else if(weight[k]>0)parts.push([index[k],weight[k]]);
-    if(own<.01)continue;
+    let own=0,palm=0;const parts=[];
+    for(let k=i*4;k<i*4+4;k++)if(index[k]===a||index[k]===f)own+=weight[k];else if(index[k]===h)palm+=weight[k];else if(weight[k]>0)parts.push([index[k],weight[k]]);
+    if(own+palm<.01)continue;
     const t=v.fromBufferAttribute(position,i).sub(elbow).dot(along);
     const joint=1-smooth(Math.abs(t),CORE,JOINT),far=1-joint;
+    own+=palm;
     if(t<0){const turn=smooth(t,-.2,-.07);parts.push([a,own*far*(1-turn)],[first,own*far*turn])}
-    else{const twist=smooth(t,.05,reach*.92);parts.push([first+2,own*far*(1-twist)],[f,own*far*twist])}
+    else{
+     const s=v.fromBufferAttribute(position,i).sub(wrist).dot(axis);
+     const x=4*(s/CUFF+.5),k=Math.floor(x),bone=k=>k<4?first+5+k:h; // roll3, wrist1-3, hand
+     if(x>=4)parts.push([h,own*far]);
+     else if(x>0)parts.push([bone(k),own*far*(k+1-x)],[bone(k+1),own*far*(x-k)]);
+     else{const x=3*Math.max(0,Math.min(1,(t-.045)/(reach-.045-CUFF/2))),k=Math.min(2,Math.floor(x));parts.push([first+2+k,own*far*(k+1-x)],[first+3+k,own*far*(x-k)])}
+    }
     parts.push([first+1,own*joint]);
     parts.sort((x,y)=>y[1]-x[1]).length=Math.min(4,parts.length);
     const sum=parts.reduce((s,p)=>s+p[1],0);
@@ -88,7 +102,9 @@ export function elbows(body,nodes){
  fit(body);
 
  const dir=new T.Vector3(),start=new T.Vector3(),pos=new T.Vector3(),one=new T.Vector3(1,1,1);
- const turn=new T.Quaternion(),bent=new T.Quaternion(),half=new T.Quaternion();
+ const about=(q,axis)=>2*Math.atan2(q.x*axis.x+q.y*axis.y+q.z*axis.z,q.w),wrap=x=>x-2*Math.PI*Math.round(x/(2*Math.PI));
+ const tip=new T.Vector3(),all=new T.Quaternion(),roll=new T.Quaternion();
+ const turn=new T.Quaternion(),bent=new T.Quaternion(),half=new T.Quaternion(),rolls=[0,1,2].map(()=>new T.Quaternion());
  // Run after the other shapes of the body: they write the same points, and start over when they change.
  function sculpt(skin){
   const {mesh,geometry,arm,ids,from,layers,runs}=skin;if(!mesh.visible)return;
@@ -114,14 +130,28 @@ export function elbows(body,nodes){
  }
  function update(){
   for(const o of arms){
-   const {arm,fore,e,u,r,hinge,front,straight,helpers}=o;
+   const {arm,fore,hand,e,u,r,w,spin,flat,hinge,front,straight,helpers}=o;
    dir.copy(r).applyQuaternion(bent.copy(fore.quaternion).multiply(straight)).normalize();
    const bend=Math.acos(Math.max(-1,Math.min(1,dir.dot(u))));
    const side=Math.atan2(dir.dot(hinge),dir.dot(front));
    turn.setFromAxisAngle(u,Math.max(-1.2,Math.min(1.2,side))*smooth(bend,.25,.9));
    start.copy(r).applyQuaternion(turn);o.bend=start.angleTo(dir);
-   bent.setFromUnitVectors(start,dir).multiply(turn);half.slerpQuaternions(turn,bent,.5);
-   [turn,half,bent].forEach((q,i)=>{
+   bent.setFromUnitVectors(start,dir).multiply(turn);
+   // What is left of the forearm's turning after the bend, and the hand's own.
+   const own=wrap(about(roll.copy(bent).invert().multiply(all.copy(fore.quaternion).multiply(straight)),r));
+   all.copy(hand.quaternion).multiply(flat);const more=wrap(about(all,spin)),sum=own+more;
+   roll.setFromAxisAngle(spin,more);if(roll.dot(all)<0)all.set(-all.x,-all.y,-all.z,-all.w);
+   // The middle line of the wrist is a curve that leaves the forearm and meets the hand in their own directions.
+   tip.copy(spin).applyQuaternion(all).multiplyScalar(CUFF/2);
+   for(let k=1;k<4;k++){
+    const x=k/4;half.slerpQuaternions(roll,all,x);
+    pos.copy(w).addScaledVector(spin,-CUFF/2*(1-x)*(1-x)).addScaledVector(tip,x*x);
+    v.copy(w).addScaledVector(spin,CUFF*(x-.5)).applyQuaternion(half);
+    m.compose(pos.sub(v),half,one);helpers[5+k].matrixWorld.multiplyMatrices(fore.matrixWorld,m);
+   }
+   half.slerpQuaternions(turn,bent,.5);
+   const thirds=[1,2,3].map((k,i)=>rolls[i].copy(bent).multiply(roll.setFromAxisAngle(r,sum*k/3)));
+   [turn,half,bent,...thirds].forEach((q,i)=>{
     m.compose(pos.set(0,0,0),q,one);v.copy(e).applyQuaternion(q);m.setPosition(pos.copy(e).sub(v));
     helpers[i].matrixWorld.multiplyMatrices(arm.matrixWorld,m);
    });
