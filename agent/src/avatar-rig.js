@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { unpack, sparseLoader, sparseUpdates } from './packed.js';
 import { createRooms } from './rooms.js';
+import { createVisitor, pointsToWalk } from './vr.js';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>T.MathUtils.smootherstep(x,0,1);
@@ -111,13 +112,14 @@ export async function loadRig(canvas,progress){
  for(const bone of [head,spine,nodes.mixamorigLeftArm,nodes.mixamorigRightArm,nodes.mixamorigLeftForeArm,nodes.mixamorigRightForeArm])base.set(bone,bone.quaternion.clone());
  const performanceRig=motion(nodes,period);
  const {sample,mix,clips}=performanceRig;
- let lastLight=-1,lastRoom=null,session=null;
+ let lastLight=-1,lastRoom=null,session=null,visitor=null;
+ const spot=new T.Vector3(); // where she stands
  function render(pose,body){
   const t=body.entry,walk=1-ease((t-period-.54)/1.7);
   for(const [bone,rot] of base)bone.quaternion.copy(rot);
   for(const apply of tracks)apply(t,walk);
   const away=performanceRig.apply(body,root);
-  const center=nodes.mixamorigHips.position.clone().applyQuaternion(root.quaternion);
+  const center=nodes.mixamorigHips.position.clone().applyQuaternion(root.quaternion);spot.copy(center);
   above.position.set(center.x-.9,6,center.z-1.5);above.target.position.set(center.x,.4,center.z);
   floor.position.set(center.x,rooms.ground+.002,center.z);for(const c of contact)c.position.y=rooms.ground+.003;
   head.quaternion.multiply(q.setFromEuler(euler.set(pose.nod,pose.turn-.19*away,pose.roll)));
@@ -170,19 +172,21 @@ export async function loadRig(canvas,progress){
    const shift=Math.tan(level)/(2*Math.tan(camera.fov*Math.PI/360))*stage.height;
    camera.setViewOffset(stage.width,stage.height,page.left-stage.left,page.top-stage.top+shift,page.width,page.height);
   }
+  else visitor?.update();
   renderer.render(scene,camera);
  }
  const rig={view,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
  if(navigator.xr){
   rig.enterXR=async(tick,end)=>{
-   const xr=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+   const xr=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']});
    renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType(xr.enabledFeatures?.includes('local-floor')?'local-floor':'local');
    await renderer.xr.setSession(xr);session=xr;
-   const origin=new T.Group();scene.add(origin);origin.add(camera);origin.position.set(0,xr.enabledFeatures?.includes('local-floor')?0:1.58,2.1);
+   visitor=createVisitor(renderer,scene,camera,rooms,spot);
    renderer.setAnimationLoop(tick);
-   xr.addEventListener('end',()=>{renderer.setAnimationLoop(null);renderer.xr.enabled=false;origin.remove(camera);scene.remove(origin);session=null;end()},{once:true});
+   xr.addEventListener('end',()=>{renderer.setAnimationLoop(null);renderer.xr.enabled=false;visitor.end();visitor=session=null;end()},{once:true});
    return xr;
   };
+  rig.pointsToWalk=pointsToWalk;
   rig.exitXR=()=>session?.end();
  }
  return rig;

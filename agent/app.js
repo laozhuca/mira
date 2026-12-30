@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=19';
+import { Avatar } from './avatar.js?v=20';
 import { keyframes } from './lipsync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -105,8 +105,10 @@ $('scene').onclick = () => setScene((scene + 1) % SCENES.length);
 setScene(scene);
 setInterval(showBackground, 60000);
 
-// VR on Meta Quest (WebXR): Mira life-size in stereo 3D, her room on a big screen
-// behind her. Pull a trigger (or pinch) to talk; press the headset's menu button to leave.
+// VR on Meta Quest (WebXR): the visitor stands in Mira's room, at her height even when seated.
+// Left stick walks, right stick turns (sideways) and changes height (up, down); hold a grip to point
+// at the floor and let go to step there. A trigger talks. With bare hands the right pinch talks and
+// the left one points where to go. The headset's menu button leaves.
 async function showVR() {
   if (!avatar.canVR()) return;
   try { if (await navigator.xr.isSessionSupported('immersive-vr')) $('vr').hidden = false; } catch { /* no VR here */ }
@@ -116,7 +118,7 @@ $('vr').onclick = async () => {
   try {
     const session = await avatar.enterVR(() => { $('vr').textContent = 'VR'; });
     $('vr').textContent = 'Exit';
-    session.addEventListener('select', () => micBtn.click());
+    session.addEventListener('select', (e) => { if (!avatar.pointsToWalk(e.inputSource)) micBtn.click(); });
   } catch (e) { addMsg('error', `Couldn't start VR: ${e.message || e}`); }
 };
 

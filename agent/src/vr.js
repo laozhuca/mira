@@ -1,0 +1,114 @@
+import * as T from 'three';
+import floors from './floors.json';
+
+// The visitor in VR. The rooms and Mira are built large (her eyes are 1.78 m up); in the headset
+// everything is scaled so that hers are at 1.55 m, and a visitor who sits is raised to standing height.
+const SCALE=1.78/1.55,EYES=1.6,LOW=1,HIGH=2.1;
+const SPEED=1.5,TURN=Math.PI/6,NEAR=.45,START=[0,2.1]; // m/s, one turn of the stick, how close to Mira, where they arrive
+const {step,x:X0,z:Z0,rows}=floors;
+
+export const isHand=source=>!!source.hand||source.profiles.some(p=>/hand/.test(p));
+// With bare hands the right pinch talks and the left one points at where to go.
+export const pointsToWalk=source=>isHand(source)&&source.handedness==='left';
+
+export function createVisitor(renderer,scene,camera,rooms,mira){
+ const origin=new T.Group(),up=new T.Vector3(0,1,0),head=new T.Vector3(),look=new T.Vector3(),q=new T.Quaternion(),v=new T.Vector3(),dir=new T.Vector3();
+ origin.scale.setScalar(SCALE);scene.add(origin);origin.add(camera);
+ const ring=new T.Mesh(new T.RingGeometry(.17,.23,40),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false,toneMapped:false}));
+ ring.rotation.x=-Math.PI/2;ring.visible=false;
+ const line=new T.Line(new T.BufferGeometry().setFromPoints([v,v]),new T.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.6,toneMapped:false}));
+ line.frustumCulled=false;line.visible=false;scene.add(ring,line);
+ const session=renderer.xr.getSession(),space=renderer.xr.getReferenceSpace();
+ let placed=false,guessed=false,lift=0,last=0,turned=false,aim=null,goal=null;
+
+ const open=(x,z)=>{
+  const i=Math.floor((x-X0)/step),row=rows[rooms.name]?.[Math.floor((z-Z0)/step)];
+  return i>=0&&!!row&&!!(parseInt(row[i>>2]||'0',16)&(8>>(i&3)));
+ };
+ const free=(x,z)=>open(x,z)&&Math.hypot(x-mira.x,z-mira.z)>NEAR;
+ // the nearest place to stand, and how far it is
+ const nearest=(x,z)=>{
+  let best=null,far=Infinity;
+  (rows[rooms.name]||[]).forEach((row,j)=>{
+   const cz=Z0+(j+.5)*step;if(Math.abs(cz-z)>=far)return;
+   for(let i=0;i<row.length*4;i++){
+    const cx=X0+(i+.5)*step,d=Math.hypot(cx-x,cz-z);
+    if(d<far&&free(cx,cz)){far=d;best=[cx,cz]}
+   }
+  });
+  return [best,far];
+ };
+ // where the visitor's head is in the room
+ const here=()=>v.copy(head).multiplyScalar(SCALE).applyAxisAngle(up,origin.rotation.y).add(origin.position);
+ const stand=(x,z)=>{here();origin.position.x+=x-v.x;origin.position.z+=z-v.z};
+ function place(){
+  // arrive in front of Mira, facing her, whichever way the visitor sits
+  look.set(0,0,-1).applyQuaternion(q);
+  origin.rotation.y=-Math.atan2(-look.x,-look.z);
+  lift=Math.max(0,EYES-head.y);stand(...START);placed=true;
+ }
+ const reset=()=>{placed=false};
+ space.addEventListener('reset',reset);
+ const begin=e=>{if(e.type==='squeezestart'||pointsToWalk(e.inputSource))aim=e.inputSource};
+ const finish=e=>{if(aim!==e.inputSource)return;if(goal)stand(...goal);aim=goal=null};
+ const events=[['squeezestart',begin],['selectstart',begin],['squeezeend',finish],['selectend',finish]];
+ for(const [n,f] of events)session.addEventListener(n,f);
+
+ function walk(dx,dz){
+  here();const {x,z}=v,inside=free(x,z),before=inside?0:nearest(x,z)[1];
+  // slide along walls and furniture; someone who leaned into one can always step back out
+  for(const [a,b] of [[dx,dz],[dx,0],[0,dz]]){
+   if((a||b)&&(free(x+a,z+b)||(!inside&&nearest(x+a,z+b)[1]<before))){origin.position.x+=a;origin.position.z+=b;return}
+  }
+ }
+ function point(frame){
+  goal=null;
+  const pose=aim&&frame.getPose(aim.targetRaySpace,space);
+  if(pose){
+   const {position:p,orientation:o}=pose.transform;
+   v.set(p.x,p.y,p.z).multiplyScalar(SCALE).applyAxisAngle(up,origin.rotation.y).add(origin.position);
+   dir.set(0,0,-1).applyQuaternion(new T.Quaternion(o.x,o.y,o.z,o.w)).applyAxisAngle(up,origin.rotation.y);
+   const far=dir.y<-.05?(rooms.ground-v.y)/dir.y:Infinity;
+   if(far<12){
+    const [spot,off]=nearest(v.x+dir.x*far,v.z+dir.z*far);
+    if(spot&&off<.8){
+     goal=spot;ring.position.set(spot[0],rooms.ground+.01,spot[1]);
+     const at=line.geometry.attributes.position;at.setXYZ(0,v.x,v.y,v.z);at.setXYZ(1,...ring.position);at.needsUpdate=true;
+    }
+   }
+  }
+  ring.visible=line.visible=!!goal;
+ }
+ return {
+  update(){
+   const frame=renderer.xr.getFrame(),pose=frame?.getViewerPose(space);if(!pose)return;
+   const {position:p,orientation:o}=pose.transform;head.set(p.x,p.y,p.z);q.set(o.x,o.y,o.z,o.w);
+   // the first poses can be guesses, until the headset has found the floor
+   if(!placed||(guessed&&!pose.emulatedPosition))place();
+   guessed=pose.emulatedPosition;
+   const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
+   let turn=0;
+   for(const source of session.inputSources){
+    const axes=source.gamepad?.axes;if(!axes||axes.length<4||isHand(source))continue;
+    const x=axes[2],y=axes[3],push=Math.hypot(x,y);
+    if(source.handedness==='right'){
+     if(Math.abs(x)>.6&&Math.abs(x)>Math.abs(y))turn=-Math.sign(x);
+     else if(Math.abs(y)>.6)lift=Math.max(LOW-head.y,Math.min(HIGH-head.y,lift-Math.sign(y)*.4*dt));
+    }else if(push>.15){
+     look.set(0,0,-1).applyQuaternion(q).applyAxisAngle(up,origin.rotation.y);
+     const a=Math.atan2(-look.x,-look.z),far=SPEED*SCALE*dt*Math.min(1,(push-.15)/.8)/push;
+     walk((x*Math.cos(a)+y*Math.sin(a))*far,(y*Math.cos(a)-x*Math.sin(a))*far);
+    }
+   }
+   if(turn&&!turned){here();const {x,z}=v;origin.rotation.y+=turn*TURN;stand(x,z)}
+   turned=!!turn;
+   origin.position.y=lift*SCALE;
+   point(frame);
+   here();v.y=EYES*SCALE;rooms.far(v);
+  },
+  end(){
+   space.removeEventListener('reset',reset);for(const [n,f] of events)session.removeEventListener(n,f);
+   rooms.far(null);origin.remove(camera);camera.scale.setScalar(1);scene.remove(origin,ring,line);
+  },
+ };
+}

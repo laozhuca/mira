@@ -12,7 +12,7 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=12';
+import { loadRig } from './rig.js?v=13';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
@@ -182,6 +182,8 @@ export class Avatar {
   canVR() { return !!this.rig?.enterXR; }
   inVR() { return !!this.rig?.inXR(); }
   enterVR(onEnd) { return this.rig.enterXR((ms) => this.tick(ms), onEnd); }
+  // This hand's pinch points at where to walk, so it isn't for talking.
+  pointsToWalk(source) { return this.rig.pointsToWalk(source); }
   exitVR() { this.rig?.exitXR(); }
 
   // The 3D room around her: its name and the time of day.

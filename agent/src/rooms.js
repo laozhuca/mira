@@ -36,17 +36,36 @@ void main(){
  #include <colorspace_fragment>
 }`;
 
+// The view melts into the sky at its top, and its treetops repeat below its lowest edge, so it has no end.
+const DOWN=2;
+const viewFragment=`
+uniform sampler2D map;uniform vec3 sky,mood;uniform vec2 turn;uniform float top;varying vec2 vUv;
+void main(){
+ float y=vUv.y*float(${DOWN+1})-float(${DOWN});
+ float at=y<0.?.24-abs(mod(-y,.48)-.24):y;
+ vec3 c=texture2D(map,vec2(vUv.x*turn.x+turn.y,clamp(at,.004,.996))).rgb*mood*mix(1.,.5,smoothstep(0.,-.4,y));
+ gl_FragColor=vec4(mix(c,sky,smoothstep(top,.995,y)),1.);
+ #include <colorspace_fragment>
+}`;
+
 export function createRooms(scene,horizonHeight){
  const day={value:new T.Vector3()},lamp={value:new T.Vector3()},mood={value:new T.Vector3(1,1,1)};
  const models=new Map(),views=new Map(),loader=new GLTFLoader(),pictures=new T.TextureLoader();
  const url=file=>new URL('./rooms/'+file+(file.endsWith('.glb')?'?v=2':''),import.meta.url).href;
  const state={mira:TIMES.day.mira,power:1};
- let free=null,ground=0;
+ let free=null,ground=0,place='',tall=1,middle=0;
+ // In VR the view goes with the visitor and is bigger, so it stays far away as they walk.
+ const far=eye=>{
+  const k=eye?3:1,y=eye?eye.y:0;
+  outside.scale.set(k,k*tall,k);outside.position.set(eye?eye.x:0,y+(middle-y)*k,eye?eye.z:0);
+ };
  let shown=null,wanted=0;
  // The view is a ring around the room: one full turn, or a quarter mirrored so it has no seam.
  const R=14,arc=R*Math.PI/2;
- const outside=new T.Mesh(new T.CylinderGeometry(R,R,1,72,1,true),new T.MeshBasicMaterial({side:T.BackSide,toneMapped:false}));
- outside.visible=false;scene.add(outside);
+ const outside=new T.Mesh(new T.CylinderGeometry(R,R,1,72,1,true),new T.ShaderMaterial({side:T.BackSide,depthTest:false,depthWrite:false,
+  uniforms:{map:{value:null},sky:{value:new T.Color()},mood,turn:{value:new T.Vector2()},top:{value:.72}},
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:viewFragment}));
+ outside.renderOrder=-10;outside.frustumCulled=false;outside.visible=false;scene.add(outside);
  function model(name){
   if(!models.has(name)){
    const p=loader.loadAsync(url(name+'.glb')).then(({scene:g})=>{
@@ -65,8 +84,8 @@ export function createRooms(scene,horizonHeight){
   if(!views.has(name)){
    const p=pictures.loadAsync(url('view-'+name+'.jpg')).then(t=>{
     t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;
-    if(name.startsWith(ROUND)){t.wrapS=T.RepeatWrapping;t.repeat.x=-1;t.offset.x=1}
-    else{t.wrapS=T.MirroredRepeatWrapping;t.repeat.x=-4;t.offset.x=2.5}
+    if(name.startsWith(ROUND)){t.wrapS=T.RepeatWrapping;t.userData.turn=[-1,1]}
+    else{t.wrapS=T.MirroredRepeatWrapping;t.userData.turn=[-4,2.5]}
     return t;
    });
    p.catch(()=>views.delete(name));views.set(name,p);
@@ -76,18 +95,19 @@ export function createRooms(scene,horizonHeight){
  return {
   state,
   async show(name,when){
-   const turn=++wanted,place=VIEW[name],[room,picture]=await Promise.all([model(name),view(place+'-'+when)]);
+   const turn=++wanted,out=VIEW[name],[room,picture]=await Promise.all([model(name),view(out+'-'+when)]);
    if(turn!==wanted)return; // another room was chosen while this one loaded
    if(shown!==room){if(shown)scene.remove(shown);scene.add(room);shown=room}
-   free=FREE[name];ground=RUG[name]||0;
-   const t=TIMES[when],h=arc*(place===ROUND?4:1)*picture.image.height/picture.image.width;
+   free=FREE[name];place=name;ground=RUG[name]||0;
+   const t=TIMES[when],h=arc*(out===ROUND?4:1)*picture.image.height/picture.image.width;
    day.value.set(...t.day);lamp.value.set(...t.lamp);state.mira=t.mira;state.power=t.power;
-   outside.material.map=picture;outside.material.needsUpdate=true;outside.visible=true;
-   outside.scale.y=h;outside.position.y=horizonHeight+h*(.5-HORIZON[place]);
+   const u=outside.material.uniforms;u.map.value=picture;u.turn.value.set(...picture.userData.turn);u.sky.value.set(t.sky);u.top.value=out==='forest'?.95:.72;
+   tall=h*(DOWN+1);middle=horizonHeight+h*(.5-HORIZON[out])-h*DOWN/2;outside.visible=true;far(null);
    scene.background=new T.Color(t.sky);
   },
   // height of the surface under Mira's feet
   get ground(){return ground},
+  get name(){return place},
   // how far the camera can go from Mira in this direction
   reach(dx,dz){
    let far=Infinity;
@@ -97,6 +117,7 @@ export function createRooms(scene,horizonHeight){
    }
    return far;
   },
-  mood(n){mood.value.set(...MOODS[n]);outside.material.color.setRGB(...MOODS[n])},
+  mood(n){mood.value.set(...MOODS[n])},
+  far,
  };
 }
