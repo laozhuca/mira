@@ -9,6 +9,7 @@
 //   setMood(state)          idle / listening / thinking / speaking
 //   speak(keys, clock)      lip sync from Kokoro's timed sounds (lipsync.js)
 //   setLevel(v)             loudness, for speech without timing
+//   onArrive, onHello       called when she has walked on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
 import { loadRig } from './rig.js?v=10';
@@ -18,6 +19,8 @@ const unit = (x) => Math.max(0, Math.min(1, x));
 const FULL = { target: 1.0, height: 2.4 }, CLOSE = { target: 1.6, height: 0.8 }, FACE = { target: 1.74, height: 0.5 };
 const ENTRANCE = 'Elegant', FADE = 0.6;
 const ease = (x) => x * x * (3 - 2 * x);
+// Once she has walked on, the camera circles her: seconds, and when in it she says hello.
+const CIRCLE = 13, HELLO = 0.7;
 
 // Mira's mouth shapes (lipsync.js) as Mira's fitted speech poses
 // (Mira-Visemes.json). Jaw Open is in rig units: 1 = 12 degrees.
@@ -90,6 +93,8 @@ export class Avatar {
     this.close = null;       // null: follow the scene; 0 all of her .. 1 .. 2 her face: chosen by the visitor
     this.framing = 0;
     this.talkTurn = 0;
+    this.circle = null;      // {start}: the camera's opening circle, while it lasts
+    this.onArrive = this.onHello = () => {};
   }
 
   // Called once the page is ready: she walks on from the back left.
@@ -104,6 +109,25 @@ export class Avatar {
     this.from = this.shown;
     this.act = clip ? { clip, start: t } : null;
     this.changed = t;
+  }
+
+  // The opening shot: once around her, dipping low and then rising, while closing in.
+  // Any drag, zoom or reply ends it; whoever takes the camera leaves it where it is.
+  opening(t, view) {
+    const u = (t - this.circle.start) / CIRCLE;
+    if (u >= HELLO) this.hello();
+    if (u >= 1) { this.circle = null; view.yaw = view.tilt = 0; this.framing = 1; return; }
+    const wave = Math.sin(2 * Math.PI * u) ** 2;
+    view.yaw = 2 * Math.PI * ease(u);
+    view.tilt = (u < 0.5 ? -0.17 : 0.3) * wave;
+    this.framing = u;
+  }
+  hello() { if (!this.greeted) { this.greeted = true; this.onHello(); } }
+  takeCamera() {
+    if (!this.circle) return;
+    this.circle = null;
+    this.close = this.framing;
+    this.hello();
   }
 
   // Which body clip should be playing, and the pose it gives.
@@ -136,7 +160,7 @@ export class Avatar {
     const c = this.canvas, view = this.rig.view, fingers = new Map();
     const zoom = (v) => { this.close = Math.max(0, Math.min(2, v)); };
     const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
-    c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); this.home = false; });
+    c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); this.home = false; this.takeCamera(); });
     c.addEventListener('pointermove', (e) => {
       const was = fingers.get(e.pointerId);
       if (!was) return;
@@ -148,7 +172,7 @@ export class Avatar {
       view.tilt = Math.max(-0.5, Math.min(0.5, view.tilt + (e.clientY - was[1]) * 0.006));
     });
     c.addEventListener('lostpointercapture', (e) => { fingers.delete(e.pointerId); });
-    c.addEventListener('wheel', (e) => { e.preventDefault(); zoom((this.close ?? this.framing) - e.deltaY * 0.0012); }, { passive: false });
+    c.addEventListener('wheel', (e) => { e.preventDefault(); this.takeCamera(); zoom((this.close ?? this.framing) - e.deltaY * 0.0012); }, { passive: false });
     c.addEventListener('dblclick', () => { this.close = (Math.round(this.close ?? this.framing) + 1) % 3; this.home = true; });
   }
 
@@ -164,7 +188,7 @@ export class Avatar {
   setMood(m) { this.mood = m; }
   // A reply begins: come round to her front and frame her upper body.
   // During her entrance the scene does this itself once she has arrived.
-  faceVisitor() { this.close = this.arrived ? 1 : null; this.home = true; }
+  faceVisitor() { this.circle = null; this.close = this.arrived ? 1 : null; this.home = true; }
   setLevel(v) { this.level = v; }
   speak(keys, clock) { this.keys = keys; this.clock = clock; }
 
@@ -290,7 +314,14 @@ export class Avatar {
     const body = this.bodyAt(t, this.mood === 'speaking' || talking);
     // All of her while she walks on, then closer for the conversation.
     const arrived = this.arrived = this.entered && (!this.act || this.act.clip !== ENTRANCE || t - this.act.start > this.rig.clips[ENTRANCE].duration - .55);
-    this.framing += ((this.close ?? (arrived ? 1 : 0)) - this.framing) * (1 - Math.exp(-dt * 2.2));
+    if (arrived && !this.landed) {
+      this.landed = true;
+      this.onArrive();
+      if (this.close === null && !this.home && !this.rig.inXR() && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.circle = { start: t };
+      else this.hello();
+    }
+    if (this.circle) this.opening(t, view);
+    else this.framing += ((this.close ?? (arrived ? 1 : 0)) - this.framing) * (1 - Math.exp(-dt * 2.2));
     const [far, near] = this.framing < 1 ? [FULL, CLOSE] : [CLOSE, FACE], k = ease(unit(this.framing < 1 ? this.framing : this.framing - 1));
     view.target = far.target + (near.target - far.target) * k;
     view.height = far.height * Math.pow(near.height / far.height, k);

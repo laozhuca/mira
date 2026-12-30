@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=15';
+import { Avatar } from './avatar.js?v=16';
 import { keyframes } from './lipsync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -672,6 +672,7 @@ if (SR) {
 
 function listen() {
   if (!rec) return;
+  skipGreeting();
   speaker.stop();
   audioSession('auto');
   try { rec.start(); } catch { /* already started */ }
@@ -685,7 +686,54 @@ addEventListener('keydown', (e) => {
 speaker.onIdle = () => {
   if (state !== 'speaking') return;
   setState('idle');
-  if ($('handsfree').checked) listen();
+  // After her hello the microphone waits for the visitor's first tap.
+  if (greeting) endGreeting();
+  else if ($('handsfree').checked) listen();
+};
+
+// ---------------------------------------------------------------- hello
+// Mira greets each visitor as the opening shot comes round to her face. It is
+// only spoken and captioned: never added to the chat, its history or her memory.
+let greeting = null; // the lines being said, or waiting for the first tap
+let helloShown = 0;
+function helloLines() {
+  if (history.length) return ['Hey, welcome back!', "It's so good to see you again. What's on your mind today?"];
+  const h = new Date().getHours();
+  return [`Good ${h >= 4 && h < 12 ? 'morning' : h >= 12 && h < 18 ? 'afternoon' : 'evening'}! I'm Mira.`, "I'm so happy you're here. What would you like to talk about?"];
+}
+function endGreeting() {
+  greeting = null;
+  const el = $('hello');
+  setTimeout(() => el.classList.remove('on'), Math.max(1500, helloShown + 6000 - performance.now())); // time to read it
+}
+// Her voice is made during the shot, so she speaks on cue.
+avatar.onArrive = () => {
+  if (chatted) return;
+  greeting = helloLines().map((text, i) => ({ text, audio: speaker.makeAudio(text), moves: i ? null : ['smile'], native: voiceMode === 'phone' }));
+};
+avatar.onHello = async () => {
+  if (!greeting) return;
+  if (state !== 'idle' || speaker.busy) { greeting = null; return; }
+  const lines = greeting;
+  $('hello').textContent = lines.map((l) => l.text).join(' ');
+  $('hello').classList.add('on');
+  helloShown = performance.now();
+  const say = () => {
+    if (greeting !== lines || state !== 'idle' || speaker.busy) return;
+    speaker.queue.push(...lines);
+    speaker.next();
+  };
+  // Browsers keep a page silent until it is touched: then she smiles, and says it at the first touch.
+  const ctx = audioContext();
+  if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 400))]);
+  if (ctx.state === 'running') { say(); return; }
+  avatar.gesture('smile');
+  const touched = () => {
+    removeEventListener('pointerup', touched); removeEventListener('keydown', touched);
+    setTimeout(say, 200); // after whatever was touched: a message or the microphone comes first
+  };
+  addEventListener('pointerup', touched); addEventListener('keydown', touched);
+  setTimeout(() => { if (greeting === lines && !speaker.busy) $('hello').classList.remove('on'); }, 9000);
 };
 
 $('textform').onsubmit = (e) => {
@@ -725,7 +773,13 @@ function guessMove(asked, answer) {
 }
 
 // ---------------------------------------------------------------- chat
+let chatted = false;
+function skipGreeting() {
+  chatted = true;
+  if (greeting) { greeting = null; $('hello').classList.remove('on'); }
+}
 async function send(text) {
+  skipGreeting();
   speaker.stop();
   addMsg('user', text);
   history.push({ role: 'user', content: text });
