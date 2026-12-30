@@ -27,6 +27,23 @@ export function createVisitor(renderer,scene,camera,rooms,mira,menu){
   {label:'Taller',icon:'⬆',pick:()=>rise(.05)},{label:'Shorter',icon:'⬇',pick:()=>rise(-.05)},
   {label:'Exit VR',icon:'✕',pick:()=>session.end()}]);
 
+ // A warning (that Mira's AI can't be reached), low in the visitor's view until it is over.
+ let warned='',sign=null;
+ function warn(text){
+  warned=text;
+  if(sign){camera.remove(sign);sign.material.map.dispose();sign.material.dispose();sign.geometry.dispose();sign=null}
+  if(!text)return;
+  const c=document.createElement('canvas');c.width=1024;c.height=224;
+  const g=c.getContext('2d');g.fillStyle='#4a1f25';g.beginPath();g.roundRect(0,0,1024,224,44);g.fill();
+  g.fillStyle='#ffd5d9';g.font='600 46px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
+  const lines=[''];
+  for(const word of text.split(' ')){const next=(lines.at(-1)+' '+word).trim();if(g.measureText(next).width>940)lines.push(word);else lines[lines.length-1]=next}
+  lines.forEach((l,i)=>g.fillText(l,512,112+(i-(lines.length-1)/2)*60));
+  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
+  sign=new T.Mesh(new T.PlaneGeometry(.56,.1225),new T.MeshBasicMaterial({map,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));
+  sign.position.set(0,-.2,-1);sign.rotation.x=-.2;sign.renderOrder=40;sign.frustumCulled=false;camera.add(sign);
+ }
+
  const open=(x,z)=>{
   const i=Math.floor((x-X0)/step),row=rows[rooms.name]?.[Math.floor((z-Z0)/step)];
   return i>=0&&!!row&&!!(parseInt(row[i>>2]||'0',16)&(8>>(i&3)));
@@ -91,7 +108,8 @@ export function createVisitor(renderer,scene,camera,rooms,mira,menu){
  return {
   // this trigger or pinch pressed a button or points at the floor, so it isn't for talking
   took:source=>buttons.took(source)||pointsToWalk(source),
-  update(){
+  update(warning){
+   if(warning!==warned)warn(warning);
    const frame=renderer.xr.getFrame(),pose=frame?.getViewerPose(space);if(!pose)return;
    const {position:p,orientation:o}=pose.transform;head.set(p.x,p.y,p.z);q.set(o.x,o.y,o.z,o.w);
    // the first poses can be guesses, until the headset has found the floor
@@ -121,7 +139,7 @@ export function createVisitor(renderer,scene,camera,rooms,mira,menu){
   },
   end(){
    space.removeEventListener('reset',reset);for(const [n,f] of events)session.removeEventListener(n,f);
-   buttons.dispose();rooms.far(null);origin.remove(camera);camera.scale.setScalar(1);scene.remove(origin,ring,line);
+   warn('');buttons.dispose();rooms.far(null);origin.remove(camera);camera.scale.setScalar(1);scene.remove(origin,ring,line);
   },
  };
 }

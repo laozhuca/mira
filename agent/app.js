@@ -1,5 +1,4 @@
-import { Avatar } from './avatar.js?v=30';
-import { keyframes } from './lipsync.js';
+import { Avatar } from './avatar.js?v=31';
 
 const $ = (id) => document.getElementById(id);
 const log = $('log'), statusEl = $('status'), micBtn = $('mic'), interimEl = $('interim');
@@ -76,17 +75,14 @@ document.addEventListener('keydown',e=>{
   if (e.key==='Escape' && !$('looks').hidden) showLooks(false);
 });
 // ---------------------------------------------------------------- loading bar
-// The avatar (~15 MB) and Mira's voice model (~90 MB) both download before she
-// can talk; the bar weighs each by its size.
-const loadState = { avatar: 0, voice: 0, avatarDone: false, voiceDone: false };
+// Her model is the download; her voice comes from her server.
+const loadState = { avatar: 0, avatarDone: false, voiceDone: false };
 function showLoad() {
   if (!$('loader')) return;
-  const { avatar: a, voice: v } = loadState;
-  const pct = Math.round((voiceMode === 'kokoro' ? a * 0.3 + v * 0.7 : a) * 100);
+  const pct = Math.round(loadState.avatar * 100);
   $('loadbar').style.width = `${pct}%`;
   $('loader').setAttribute('aria-valuenow', pct);
-  $('loadtext').textContent = !loadState.avatarDone ? `Loading Mira… ${pct}%`
-    : v < 1 ? `Loading Mira's voice… ${pct}%` : 'Warming up her voice…';
+  $('loadtext').textContent = loadState.avatarDone ? 'Connecting to Mira…' : `Loading Mira… ${pct}%`;
   if (loadState.avatarDone && loadState.voiceDone) {
     $('loadbar').style.width = '100%';
     $('loader').classList.add('done');
@@ -168,6 +164,7 @@ $('vr').onclick = async () => {
   try {
     const session = await avatar.enterVR(() => { $('vr').textContent = 'VR'; }, vrMenu);
     $('vr').textContent = 'Exit';
+    warnVR(offline ? NO_AI : null);
     session.addEventListener('select', (e) => { if (!avatar.tookVR(e.inputSource)) micBtn.click(); });
   } catch (e) { addMsg('error', `Couldn't start VR: ${e.message || e}`); }
 };
@@ -218,12 +215,9 @@ $('forget').onclick = async () => {
 };
 
 // ---------------------------------------------------------------- voice out
-// Mira speaks with Kokoro's "Heart" voice, a natural open voice model running in
-// this browser (voice.js); on the local server, ElevenLabs takes over when it is
-// configured. There is no robotic fallback: if a sentence can't be voiced (Kokoro
-// speaks English only, or it failed to load), Mira answers in text alone.
-const VOICE = 'af_heart'; // Kokoro's "Heart": warm, American
-const latin = (text) => !/[^\u0000-ɏ -⁯€]/.test(text);
+// Mira speaks with Fish Audio through her reply server; phones and headsets can also use the
+// voice built into the device. No voice or language model is ever loaded into the browser:
+// they need up to 2 GB. If a sentence can't be voiced, it stays as text and she says so.
 
 // iPhones only let a page play sound once the visitor has touched it, and only
 // if the audio is started (or at least unlocked) inside that touch. So the
@@ -252,18 +246,12 @@ for (const type of ['pointerdown', 'touchend', 'keydown', 'click']) {
 }
 
 const APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-// Kokoro (~90 MB) and the head (~37 MB) together don't fit in an iPhone's
-// memory, so on iPhones and iPads Mira speaks with the device's own voice and
-// her lips follow the words (see speakNative). ?kokoro forces Kokoro anyway.
-const FORCE_KOKORO = new URLSearchParams(location.search).has('kokoro');
-// A headset's browser has no room for the backup voice and brain either: they take up to 2 GB
-// beside the VR scene, so there Mira waits for her server instead.
 const HEADSET = /OculusBrowser|Quest/.test(navigator.userAgent);
-const PHONE_VOICE = (APPLE || HEADSET) && 'speechSynthesis' in window && !FORCE_KOKORO;
+const PHONE_VOICE = (APPLE || HEADSET) && 'speechSynthesis' in window;
 // Which voice Mira speaks with, chosen once her reply server has answered:
 // 'fish'   Fish Audio through her reply server (POST /speak), with word timings;
-// 'phone'  the device's own voice (iPhones and iPads, when Fish isn't available);
-// 'kokoro' Kokoro in this browser (computers, when Fish isn't available, or ?kokoro).
+// 'phone'  the device's own voice (phones, tablets and headsets, when Fish isn't available);
+// 'text'   none: she answers in text.
 let voiceMode = null;
 
 // Fish Audio voices a visitor can choose for Mira (young female voices from
@@ -376,18 +364,17 @@ class Speaker {
     this.ctx = null;
     this.onIdle = () => {};
     this.gen = 0;
-    this.kokoro = { state: 'off', worker: null, pending: new Map(), next: 0 };
     // After the page's other code has run (serverCheck is defined below).
     setTimeout(() => this.chooseVoice(), 0);
   }
 
   async chooseVoice() {
     const server = await serverCheck;
-    if (server && serverSpeech.has(server) && !FORCE_KOKORO) { voiceMode = 'fish'; this.server = server; }
+    if (server && serverSpeech.has(server)) { voiceMode = 'fish'; this.server = server; }
     else if (PHONE_VOICE) voiceMode = 'phone';
-    else if (HEADSET && !FORCE_KOKORO) voiceMode = 'text';
-    else { voiceMode = 'kokoro'; showLoad(); this.startKokoro(); return; }
-    loadState.voice = 1; loadState.voiceDone = true; showLoad();
+    else voiceMode = 'text';
+    if (server && voiceMode === 'text') this.showVoiceStatus("Can't connect to Mira's voice, so she'll answer in text.");
+    loadState.voiceDone = true; showLoad();
     if (voiceMode === 'fish') showVoicePicker();
   }
 
@@ -428,81 +415,6 @@ class Speaker {
     log.append(el);
   }
 
-  // Load Kokoro in the background; until it is ready, the built-in voice speaks.
-  startKokoro() {
-    const k = this.kokoro;
-    if (k.worker) return;
-    const gpu = new URLSearchParams(location.search).has('gpu') ? '&gpu' : '';
-    k.worker = new Worker(new URL(`./voice.js?v=1${gpu}`, import.meta.url), { type: 'module' });
-    k.state = 'loading';
-    k.worker.onmessage = ({ data }) => {
-      if (typeof data.progress === 'number') {
-        loadState.voice = Math.min(data.progress, 0.99); showLoad();
-      } else if (data.ready) {
-        k.state = 'ready';
-        loadState.voice = 1; loadState.voiceDone = true; showLoad();
-      } else if (data.failed) {
-        this.voiceFailed(data.failed);
-      } else if (k.pending.has(data.id)) {
-        const { resolve, reject } = k.pending.get(data.id);
-        k.pending.delete(data.id);
-        data.error ? reject(new Error(data.error)) : resolve(data);
-      }
-    };
-    k.worker.onerror = (e) => {
-      this.voiceFailed(e.message);
-      for (const { reject } of k.pending.values()) reject(new Error('voice worker failed'));
-      k.pending.clear();
-    };
-    k.worker.postMessage({ load: true });
-  }
-
-  voiceFailed(why) {
-    console.warn("Mira's voice failed to load:", why);
-    const k = this.kokoro;
-    if (k.state === 'failed') return;
-    k.state = 'failed';
-    k.worker?.terminate();
-    loadState.voiceDone = true; showLoad();
-    this.showVoiceStatus(`Mira's voice couldn't load in this browser (${why || 'unknown error'}), so she'll answer in text. Reloading the page may help.`);
-  }
-
-  kokoroPart(text, voice) {
-    const k = this.kokoro;
-    const id = ++k.next;
-    return new Promise((resolve, reject) => {
-      // If the phone stops the voice without a word (out of memory), don't wait forever.
-      const timer = setTimeout(() => { k.pending.delete(id); reject(new Error('the voice stopped answering')); }, 60000);
-      k.pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
-      k.worker.postMessage({ id, text, voice });
-    });
-  }
-
-  // Text too long for one go is voiced in pieces and joined: the voice model
-  // needs memory in proportion to the length of what it says, and phones have
-  // little to spare (say() already splits sentences, so this is rare).
-  async kokoroAudio(text, voice) {
-    const parts = splitForVoice(text, APPLE ? 70 : 180);
-    const got = [];
-    for (const part of parts) got.push(await this.kokoroPart(part, voice));
-    const rate = got[0].rate;
-    const audio = new Float32Array(got.reduce((n, g) => n + g.audio.length, 0));
-    const phones = [];
-    let at = 0;
-    for (const g of got) {
-      audio.set(g.audio, at);
-      const shift = at / rate;
-      for (let i = 0; i < (g.phones?.length ?? 0); i += 3) phones.push(g.phones[i], +(g.phones[i + 1] + shift).toFixed(4), +(g.phones[i + 2] + shift).toFixed(4));
-      at += g.audio.length;
-    }
-    this.ctx ||= audioContext();
-    const buf = this.ctx.createBuffer(1, audio.length, rate);
-    buf.copyToChannel(audio, 0);
-    // The timing of each sound, for the lips.
-    if (phones?.length) buf.lipKeys = keyframes(phones);
-    return buf;
-  }
-
   async elevenLabsAudio(text) {
     const r = await fetch('api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
     if (!r.ok) throw new Error(`tts ${r.status}`);
@@ -540,7 +452,7 @@ class Speaker {
     let audio = null;
     if (this.useServerTTS) audio = this.elevenLabsAudio(text);
     else if (voiceMode === 'fish') {
-      // If Fish fails for a sentence, fall back to the other voices.
+      // If Fish fails for a sentence, fall back to the device's voice, where there is one.
       const gen = this.gen, asked = performance.now();
       audio = this.fishAudio(text).catch(async (e) => {
         // A quick refusal is usually a momentary limit: ask once more.
@@ -551,10 +463,9 @@ class Speaker {
       }).catch((e) => {
         console.warn('Fish Audio failed for this sentence:', e);
         if (PHONE_VOICE) return 'native';
-        if (this.kokoro.state === 'ready' && latin(text)) return this.kokoroAudio(text, VOICE);
         throw e;
       });
-    } else if (this.kokoro.state === 'ready' && latin(text)) audio = this.kokoroAudio(text, VOICE);
+    }
     audio?.catch(() => {}); // handled when played
     return audio;
   }
@@ -689,6 +600,7 @@ const speaker = new Speaker();
 // The voice menu, shown when Mira speaks with Fish Audio.
 function showVoicePicker() {
   const pick = $('voice');
+  if (pick.options.length) return; // connected again
   for (const [id, name] of FISH_VOICES) pick.add(new Option(name, id, false, id === fishVoice));
   $('voicerow').hidden = false;
   const sample = () => { speaker.stop(); speaker.say("Hi, I'm Mira! This is how I sound. Do you like it?", ['smile']); };
@@ -919,7 +831,8 @@ async function send(text) {
   } catch (e) {
     el.remove();
     history.pop();
-    addMsg('error', `Couldn't reach Mira: ${e.message}`);
+    addMsg('error', e.message);
+    if (!offline) warnVR(e.message, 8000);
     setState('idle');
   }
 }
@@ -927,7 +840,7 @@ async function send(text) {
 // ---------------------------------------------------------------- brain
 // Mira's reply server (server/joi.py, on Cloud Run) holds the OpenRouter key and
 // answers with DeepSeek V4 Flash, so visitors need no key. When it can't be
-// reached, a small model is loaded into the browser instead (model.js).
+// reached, the page says so and keeps trying.
 // The same pattern as laozhuca/navigator.
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const servers = [
@@ -954,12 +867,8 @@ async function healthy(server) {
 
 // The first server that answers, or null. Checking also wakes it from sleep.
 async function findServer() {
-  for (let tries = HEADSET ? 4 : 1; tries--;) {
-    const answers = await Promise.all(servers.map(healthy));
-    if (answers.includes(true)) return servers[answers.indexOf(true)];
-    if (tries) await new Promise((r) => setTimeout(r, 1500));
-  }
-  return null;
+  const answers = await Promise.all(servers.map(healthy));
+  return servers[answers.indexOf(true)] ?? null;
 }
 
 async function askServer(server) {
@@ -989,44 +898,37 @@ async function askServer(server) {
   return null;
 }
 
-let worker, pendingReply;
-const lostThought = "Sorry, I lost my train of thought. Could you say that again?";
-function startWorker() {
-  worker = new Worker(new URL('./model.js?v=1' + (APPLE ? '&cpu&small' : ''), import.meta.url), { type: 'module' });
-  worker.onmessage = ({ data }) => {
-    if (data.ready) return;
-    if (typeof data.progress === 'number') {
-      interimEl.textContent = `Loading Mira's offline brain… ${Math.round(data.progress * 100)}%`;
-      return;
-    }
-    interimEl.textContent = '';
-    pendingReply?.(data.error ? lostThought : data.answer);
-    pendingReply = null;
-  };
-  worker.onerror = () => {
-    worker.terminate();
-    worker = undefined;
-    pendingReply?.(lostThought);
-    pendingReply = null;
-  };
+// The warning while Mira's AI can't be reached: on the page, and in front of the visitor in VR.
+const NO_AI = "Can't connect to Mira's AI. She can't answer right now.";
+let offline = false, retry = 0, signInOn = false;
+function warnVR(text, ms) { if (avatar.rig) avatar.rig.view.notice = text && { text, until: ms ? performance.now() + ms : Infinity }; }
+function setOffline(on) {
+  offline = on;
+  $('offline').hidden = !on;
+  $('offlinetext').textContent = NO_AI + ' Trying again…';
+  warnVR(on ? NO_AI : null);
+  clearTimeout(retry);
+  if (on) retry = setTimeout(reconnect, 10000);
 }
-function askBrowser() {
-  if (HEADSET) return Promise.resolve("Sorry, I can't reach my server right now. Could you try again in a moment?");
-  if (!worker) startWorker();
-  return new Promise((resolve) => {
-    pendingReply = resolve;
-    worker.postMessage(history.slice(-6));
+let connecting = null;
+function reconnect() {
+  return connecting ||= findServer().then((server) => {
+    connecting = null;
+    if (!server) { setOffline(true); return null; }
+    serverCheck = Promise.resolve(server);
+    if (offline) {
+      setOffline(false);
+      speaker.chooseVoice();
+      if (!signInOn) startSignIn().then((on) => { signInOn = !!on; }, () => {});
+    }
+    return server;
   });
 }
+$('offlineretry').onclick = () => { $('offlinetext').textContent = 'Connecting to Mira…'; clearTimeout(retry); reconnect(); };
 
-// Wake the server on open (it sleeps when idle); where none answers, warm up
-// the browser model in the background instead.
-const serverCheck = findServer();
-serverCheck.then((server) => {
-  if (server || HEADSET) return;
-  navigator.storage?.persist?.().catch(() => {});
-  try { startWorker(); worker.postMessage({ load: true }); } catch {}
-});
+// Wake the server on open (it sleeps when idle).
+let serverCheck = findServer();
+serverCheck.then((server) => { if (!server) setOffline(true); });
 
 // Turns about to leave the reply window are condensed into Mira's notes, a batch at a time.
 let remembering = false;
@@ -1151,13 +1053,14 @@ async function startSignIn() {
   });
   return true;
 }
-startSignIn().then((on) => { if (!on) visitorChanged(); }, visitorChanged); // no sign-in here: greet from this browser's chat
+startSignIn().then((on) => { signInOn = !!on; if (!on) visitorChanged(); }, visitorChanged); // no sign-in here: greet from this browser's chat
 
 async function getAnswer() {
-  const server = await serverCheck ?? (HEADSET ? await findServer() : null);
+  const server = await serverCheck ?? await reconnect();
   if (server) {
     const answer = await askServer(server);
     if (answer) return answer;
+    reconnect(); // is the whole server gone, or did only this answer fail?
   }
-  return askBrowser();
+  throw new Error(NO_AI + ' Please try again in a moment.');
 }

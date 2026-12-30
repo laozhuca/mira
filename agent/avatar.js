@@ -12,7 +12,7 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=23';
+import { loadRig } from './rig.js?v=24';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
@@ -247,7 +247,9 @@ export class Avatar {
   tick(ms) {
     if (!this.rig) return;
     const t = (ms - this.start) / 1000;
-    const dt = Math.min(0.1, (ms - this.last) / 1000);
+    // Never backwards: a headset's frames and the page's can disagree about the time, and a
+    // negative step would blow her face up.
+    const dt = Math.max(0, Math.min(0.1, (ms - this.last) / 1000 || 0));
     this.last = ms;
     const goal = {};
     for (const n of this.names) goal[n] = 0;
