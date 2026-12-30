@@ -7,6 +7,7 @@ import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { unpack, sparseLoader, sparseUpdates } from './packed.js';
 import { elbows } from './elbows.js';
 import { wrists } from './wrists.js';
+import { loadHands, wearHands } from './hands.js';
 import { createRooms } from './rooms.js';
 import { createVisitor } from './vr.js';
 
@@ -38,7 +39,7 @@ export async function loadRig(canvas,progress){
  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(LENS,1,.05,60);
- const {file,update}=await model(progress);
+ const [{file,update},hands]=await Promise.all([model(progress),loadHands().catch(e=>{console.error(e)})]);
  const root=file.scene;scene.add(root);
  const view={yaw:0,tilt:0,target:.93,height:2.08,light:0};
  const fill=new T.HemisphereLight(0xfff5f1,0xebddff,1.75);
@@ -117,6 +118,7 @@ export async function loadRig(canvas,progress){
  const base=new Map();
  for(const bone of [head,spine,nodes.mixamorigLeftArm,nodes.mixamorigRightArm,nodes.mixamorigLeftForeArm,nodes.mixamorigRightForeArm])base.set(bone,bone.quaternion.clone());
  const moveWrists=wrists(nodes.Midnight,nodes),joints=elbows(nodes.Midnight,nodes);
+ if(hands)joints.fit(wearHands(hands,nodes.Midnight,nodes));
  const clothes=wardrobe(root,nodes,key=>model(()=>{},packUrl(key)),joints.fit,joints.drop);
  const performanceRig=motion(nodes,period);
  const {sample,mix,clips}=performanceRig;

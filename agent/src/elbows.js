@@ -88,13 +88,14 @@ export function elbows(body,nodes){
     let ids=shape.ids,from=null;
     if(mesh!==body){
      if(!near.length)continue;
+     const [many,soft]=mesh.name==='Hands'?[24,6e-5]:[4,1e-6]; // her own hands are finer: spread it evenly
      ids=Uint32Array.from(near);from=near.map(i=>{
       const best=[];v.fromBufferAttribute(position,i);
       for(let k=0;k<shape.ids.length;k++){
        const j=shape.ids[k],d=(rest.getX(j)-v.x)**2+(rest.getY(j)-v.y)**2+(rest.getZ(j)-v.z)**2;
-       if(best.length<4||d<best[3][1]){best.push([k,d]);best.sort((x,y)=>x[1]-y[1]);best.length=Math.min(4,best.length)}
+       if(best.length<many||d<best[many-1][1]){best.push([k,d]);best.sort((x,y)=>x[1]-y[1]);best.length=Math.min(many,best.length)}
       }
-      const all=best.reduce((s,b)=>s+1/(b[1]+1e-6),0);return best.map(([k,d])=>[k*3,1/(d+1e-6)/all]);
+      const all=best.reduce((s,b)=>s+1/(b[1]+soft),0);return best.map(([k,d])=>[k*3,1/(d+soft)/all]);
      });
     }
     const make=(name,values,unit)=>({name,values,unit,now:new Float32Array(ids.length*3),version:-1,bend:-1,tuck:0,fresh:true});
@@ -144,7 +145,7 @@ export function elbows(body,nodes){
    const att=geometry.attributes[layer.name],dst=att.array,{values,unit,now,fresh}=layer;
    if(!fresh&&Math.abs(a-layer.bend)<1e-3&&Math.abs(b-layer.tuck)<1e-3)continue;
    layer.bend=a;layer.tuck=b;
-   const at=c=>(values[c]*a+values[shape.size+c]*b)*unit;
+   const mild=mesh.name==='Hands'?.6:1,at=c=>(values[c]*a+values[shape.size+c]*b)*unit*mild;
    for(let i=0;i<ids.length;i++)for(let c=0;c<3;c++){
     let y=0;if(from)for(const [j,s] of from[i])y+=at(j+c)*s;else y=at(i*3+c);
     const n=i*3+c;dst[ids[i]*3+c]+=y-(fresh?0:now[n]);now[n]=y;
