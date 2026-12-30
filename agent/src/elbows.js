@@ -7,7 +7,7 @@ import data from './elbows.json';
 //  turn - the upper arm's lower end, turned so that the elbow always folds the way an elbow can
 //  half - halfway through the bend
 //  fore - the forearm at the elbow, without the turning of the hand, which builds up towards the wrist
-// On top of them the skin takes sculpted shapes, stored for five angles in elbows.json. They were fitted
+// On top of them the skin takes sculpted shapes, stored for seven angles in elbows.json. They were fitted
 // to the outlines of bent arms painted by Gemini and built by Meshy.
 const JOINT=.055,CORE=.004; // how far the half bone reaches along the arm on either side of the elbow (m)
 const EDGE=.115; // and the sculpted shapes
@@ -20,7 +20,7 @@ function shapes({count,angles,data}){
 }
 
 export function elbows(body,nodes){
- const {skeleton}=body,rest=body.geometry.attributes.position.clone();
+ const {skeleton}=body,rest=body.geometry.attributes.position.clone(),out=body.geometry.attributes.normal.clone();
  const v=new T.Vector3(),m=new T.Matrix4(),arms=[],skins=[];
  for(const side of ['Left','Right']){
   const arm=nodes['mixamorig'+side+'Arm'],fore=nodes['mixamorig'+side+'ForeArm'],hand=nodes['mixamorig'+side+'Hand'];
@@ -77,7 +77,7 @@ export function elbows(body,nodes){
      const all=best.reduce((s,b)=>s+1/(b[1]+1e-6),0);return best.map(([k,d])=>[k*3,1/(d+1e-6)/all]);
     });
    }
-   const make=(name,values,unit)=>({name,values,unit,now:new Float32Array(ids.length*3),version:-1,bend:-1,fresh:true});
+   const make=(name,values,unit)=>({name,values,unit,now:new Float32Array(ids.length*3),version:-1,bend:-1,tuck:0,fresh:true});
    const runs=[]; // the points as a few stretches, so that only those are sent to the graphics card
    for(const i of ids){const last=runs.at(-1);if(last&&i>=last[0]&&i-last[1]<64)last[1]=Math.max(last[1],i);else runs.push([i,i])}
    skins.push({runs,mesh,geometry,arm:arms.find(o=>o.first===first),ids,from,layers:[make('position',shape.move,1/2e5),make('normal',shape.normal,1/63)]});
@@ -95,13 +95,17 @@ export function elbows(body,nodes){
   const {angles,size}=arm.shape,x=arm.bend;
   let k=0;while(k<angles.length-1&&x>angles[k])k++;
   const low=k?angles[k-1]:0,w=Math.min(1.15,(x-low)/(angles[k]-low));
+  // Skin under a sleeve sinks in a little at strong bends, or it shows through where the cloth folds.
+  const sleeve=mesh===body&&skins.some(o=>o.arm===arm&&o.mesh!==body&&o.mesh.visible&&o.ids.length>200);
   for(const layer of layers){
+   const tuck=sleeve&&layer.name==='position'?.022*smooth(x,1.5,2.2):0;
    const att=geometry.attributes[layer.name],dst=att.array,{values,unit,now,fresh}=layer;
-   if(!fresh&&Math.abs(x-layer.bend)<1e-4)continue;
-   layer.bend=x;
+   if(!fresh&&tuck===layer.tuck&&Math.abs(x-layer.bend)<1e-4)continue;
+   layer.bend=x;layer.tuck=tuck;
    const A=(k-1)*size,B=k*size,at=c=>((k?values[A+c]*(1-w):0)+values[B+c]*w)*unit;
    for(let i=0;i<ids.length;i++)for(let c=0;c<3;c++){
     let y=0;if(from)for(const [j,s] of from[i])y+=at(j+c)*s;else y=at(i*3+c);
+    if(tuck)y-=tuck*out.getComponent(ids[i],c);
     const n=i*3+c;dst[ids[i]*3+c]+=y-(fresh?0:now[n]);now[n]=y;
    }
    if(fresh)att.clearUpdateRanges();else for(const [i,j] of runs)att.addUpdateRange(i*3,(j-i+1)*3);
