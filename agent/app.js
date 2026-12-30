@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=21';
+import { Avatar } from './avatar.js?v=22';
 import { keyframes } from './lipsync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,6 +30,51 @@ let state = 'idle';
 
 const avatar = new Avatar($('avatar'));
 window.mira = { avatar };
+// Wardrobe is local to this browser. Let speech and animation run during loading.
+const outfits = {sage:'Sage Étoile',riviera:'Riviera Stripes',amber:'Honey Linen',vamp:'Vamp Noir',cocoa:'Cocoa Crochet'};
+const wardrobeKey = 'mira-agent-outfit', choices = new Map();
+let wearing = 'sage', selection = 0;
+async function dress(key) {
+  const request = ++selection;
+  $('look-state').textContent = 'Fitting ' + outfits[key] + '…';
+  for (const [id, b] of choices) b.setAttribute('aria-busy', String(id === key));
+  try {
+    if (!await avatar.rig.wear(key) || selection !== request) return;
+    wearing = key;
+    for (const [id, b] of choices) b.setAttribute('aria-pressed', String(id === key));
+    $('look-state').textContent = '';
+    $('wardrobe').title = 'Wardrobe · ' + outfits[key];
+    try { localStorage.setItem(wardrobeKey, key); } catch {}
+  } catch (e) {
+    if (selection === request) $('look-state').textContent = 'Couldn’t load this look. Tap to retry.';
+    console.error(e);
+  } finally {
+    if (selection === request) for (const b of choices.values()) b.removeAttribute('aria-busy');
+  }
+}
+for (const [key,label] of Object.entries(outfits)) {
+  const b=document.createElement('button'), img=document.createElement('img');
+  b.type='button';b.dataset.outfit=key;b.setAttribute('aria-pressed',String(key===wearing));
+  img.alt='';img.src='wardrobe/'+key+'.webp';b.append(img,document.createTextNode(label));
+  b.onclick=()=>dress(key);choices.set(key,b);$('look-list').append(b);
+}
+function showLooks(open) {
+  $('looks').hidden=!open;
+  $('wardrobe').setAttribute('aria-expanded',String(open));
+  avatar.tryOn=open;
+  if (open) {
+    avatar.takeCamera();avatar.home=true;
+    choices.get(wearing).focus({preventScroll:true});
+  } else $('wardrobe').focus({preventScroll:true});
+}
+$('wardrobe').onclick=()=>showLooks($('looks').hidden);
+$('close-looks').onclick=()=>showLooks(false);
+document.addEventListener('pointerdown', e=>{
+  if (!$('looks').hidden && !e.target.closest('#looks,#wardrobe,#avatar')) showLooks(false);
+});
+document.addEventListener('keydown',e=>{
+  if (e.key==='Escape' && !$('looks').hidden) showLooks(false);
+});
 // ---------------------------------------------------------------- loading bar
 // The avatar (~15 MB) and Mira's voice model (~90 MB) both download before she
 // can talk; the bar weighs each by its size.
@@ -125,6 +170,9 @@ $('vr').onclick = async () => {
 avatar.load((f) => { loadState.avatar = f; showLoad(); })
   .then(async () => {
     setLight(light);
+    $('wardrobe').disabled=false;
+    const savedLook = localStorage.getItem(wardrobeKey);
+    if (choices.has(savedLook) && savedLook!=='sage') dress(savedLook);
     const name = SCENES[scene], when = laTime();
     await avatar.setRoom(name, when).then(() => { shownRoom = `bg/${name}-${when}.jpg`; $('bg').hidden = true; }, (e) => { console.error(e); shownRoom = ''; });
     loadState.avatar = 1; loadState.avatarDone = true; showLoad(); showVR(); })
@@ -683,7 +731,7 @@ function listen() {
 micBtn.onclick = () => (state === 'listening' ? rec?.stop() : listen());
 addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
-  if (e.code === 'Space' && document.activeElement?.id !== 'text') { e.preventDefault(); micBtn.click(); }
+  if (e.code === 'Space' && !e.target.closest('#text,#looks,#wardrobe')) { e.preventDefault(); micBtn.click(); }
 });
 speaker.onIdle = () => {
   if (state !== 'speaking') return;

@@ -6,8 +6,8 @@ root=pathlib.Path(__file__).resolve().parent.parent
 def dump(o):return json.dumps(o,separators=(',',':')).encode()
 def save(file,buf):
  (root/file).write_bytes(buf);print(file,len(buf))
-def pack():
- b=pathlib.Path(sys.argv[1]).read_bytes()
+def pack(source=None,output='rig.bin'):
+ b=pathlib.Path(source or sys.argv[1]).read_bytes()
  n=struct.unpack_from('<I',b,12)[0];g=json.loads(b[20:20+n])
  # Encode the geometry streams independently. Keep original animation floats.
  formats={}
@@ -53,5 +53,5 @@ def pack():
    r=np.diff(u,prepend=np.zeros(1,dtype=ty)).tobytes()
   streams.append(r);meta.append([fmt,len(r),scale])
  header=dump([len(b),n,meta])
- save('rig.bin',gzip.compress(struct.pack('<I',len(header))+header+b[:28+n]+b''.join(streams),5))
+ save(output,gzip.compress(struct.pack('<I',len(header))+header+b[:28+n]+b''.join(streams),5))
 if __name__=='__main__':pack()

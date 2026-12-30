@@ -12,7 +12,7 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=14';
+import { loadRig } from './rig.js?v=15';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
@@ -323,7 +323,7 @@ export class Avatar {
       if (!this.circle) this.hello();
     }
     if (this.circle) this.opening(t, view);
-    else this.framing += ((this.close ?? (arrived ? 1 : 0)) - this.framing) * (1 - Math.exp(-dt * 2.2));
+    else this.framing += ((this.tryOn ? 0 : this.close ?? (arrived ? 1 : 0)) - this.framing) * (1 - Math.exp(-dt * 2.2));
     const [far, near] = this.framing < 1 ? [FULL, CLOSE] : [CLOSE, FACE], k = ease(unit(this.framing < 1 ? this.framing : this.framing - 1));
     view.target = far.target + (near.target - far.target) * k;
     view.height = far.height * Math.pow(near.height / far.height, k);

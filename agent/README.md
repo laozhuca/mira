@@ -21,3 +21,15 @@ The camera sits just above Mira's eyes (`CAMERA_HEIGHT` in `src/avatar-rig.js`).
 The existing Sage rig supplies the approach stride, clothing and hair. The packed motion adds the studio landing and gestures 34–37. Poses are local joint quaternions plus hip translation. The neck follows each phrase while head controls, facial expressions and speech timing remain live. Pauses shorter than 220 ms keep the current gesture running.
 
 To refresh the motion before rebuilding the renderer, run `python src/pack-motion.py /path/to/rig.glb /path/to/Mira-Talk.json` with the Midnight studio walk-to-stand rig and matching motion library. The bundled data requires no extra network request.
+
+## Wardrobe
+
+Use the shirt button to see Mira in full and select a look. Sage Étoile
+ships with the base rig. Riviera Stripes, Honey Linen, Vamp Noir and
+Cocoa Crochet load on demand and reuse the animated skeleton. The last
+successful choice is stored locally under `mira-agent-outfit`.
+
+From the agent directory, run `python3 src/wardrobe.py /path/to/full.bin`
+with the matching Walk Studio export to regenerate garment packs and lining
+textures. The WebP thumbnails are separate. Rebuild rig.js with
+`sh src/build.sh` after changing src/wardrobe.js.

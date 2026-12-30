@@ -1,3 +1,4 @@
+import { wardrobe } from './wardrobe.js';
 import { motion } from './motion.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -10,8 +11,8 @@ const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>T.MathUtils.smootherstep(x,0,1);
 // Mira's eyes are 1.78 m up; the camera sits a little above them.
 const CAMERA_HEIGHT=1.9,LENS=30;
-async function model(progress){
- const response=await fetch(new URL('./rig.bin',import.meta.url));
+async function model(progress,path='./rig.bin'){
+ const response=await fetch(new URL(path,import.meta.url));
  if(!response.ok)throw Error('Model '+response.status);
  const size=Number(response.headers.get('content-length'))||15000000;
  let received=0;const chunks=[];
@@ -110,6 +111,7 @@ export async function loadRig(canvas,progress){
  const axis=new T.Vector3(...jaw.userData.hingeAxis).normalize();
  const base=new Map();
  for(const bone of [head,spine,nodes.mixamorigLeftArm,nodes.mixamorigRightArm,nodes.mixamorigLeftForeArm,nodes.mixamorigRightForeArm])base.set(bone,bone.quaternion.clone());
+ const clothes=wardrobe(root,nodes,key=>model(()=>{},'./wardrobe/'+key+'.bin'));
  const performanceRig=motion(nodes,period);
  const {sample,mix,clips}=performanceRig;
  let lastLight=-1,lastRoom=null,session=null,visitor=null;
@@ -134,7 +136,7 @@ export async function loadRig(canvas,progress){
    if(name==='Pose F V')value*=1-.5*wide*pose.speechMix;
    mesh.morphTargetInfluences[index]=value;
   }
-  update();
+  update();clothes.update();
   root.updateMatrixWorld(true);
   const sole=lowest();
   if(Number.isFinite(sole)){root.position.y=rooms.ground-PRESS-sole;root.updateMatrixWorld(true)}
@@ -175,7 +177,7 @@ export async function loadRig(canvas,progress){
   else visitor?.update();
   renderer.render(scene,camera);
  }
- const rig={view,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
+ const rig={view,wear:clothes.wear,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
  if(navigator.xr){
   rig.enterXR=async(tick,end)=>{
    const xr=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']});
