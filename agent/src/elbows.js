@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import data from './elbows.json';
+import wristData from './wrists.json';
 
 // Two bones alone make an elbow bend like a hose: the point caves in, the crease pinches, and all the
 // turning of the hand is wrung out of the joint. Each arm gets three helper bones, as in a real one:
@@ -11,7 +12,8 @@ import data from './elbows.json';
 //  roll1-3 - share all the turning of forearm and hand between elbow and wrist, a third each
 //  wrist1-3 - follow the curve of the wrist, a quarter of its bend each
 // On top of them the skin takes sculpted shapes, stored for seven angles in elbows.json. They were fitted
-// to the outlines of bent arms painted by Gemini and built by Meshy.
+// to the outlines of bent arms painted by Gemini and built by Meshy. The wrist has two more in wrists.json,
+// for the skin that bunches up where the hand bends to the palm or back, measured on such models too.
 const JOINT=.055,CORE=.004; // how far the half bone reaches along the arm on either side of the elbow (m)
 const CUFF=.056; // the length of the wrist, over which the hand bends
 const EDGE=.115; // and the sculpted shapes
@@ -46,7 +48,9 @@ export function elbows(body,nodes){
   // and the wrist in the forearm's
   const near=new T.Matrix4().copy(F).invert(),w=wrist.clone().applyMatrix4(near),axis=wrist.clone().sub(elbow).normalize(),spin=axis.clone().transformDirection(near);
   const flat=new T.Quaternion().setFromRotationMatrix(m.multiplyMatrices(near,H)).invert();
-  arms.push({hand,h,w,axis,spin,flat,wrist,arm,fore,e,u,r,hinge,front:hinge.clone().cross(u),straight,helpers,a,f,first,elbow,along,reach,shape:shapes(data[side]),bend:0});
+  const palm=new T.Vector3().setFromMatrixPosition(bind(skeleton.bones.indexOf(nodes['mixamorig'+side+'HandIndex1']))).sub(v.setFromMatrixPosition(bind(skeleton.bones.indexOf(nodes['mixamorig'+side+'HandPinky1']))));
+  palm.cross(axis).multiplyScalar(side==='Right'?1:-1).normalize().transformDirection(near);palm.addScaledVector(spin,-palm.dot(spin)).normalize();
+  arms.push({hand,h,w,axis,spin,flat,wrist,arm,fore,e,u,r,hinge,front:hinge.clone().cross(u),straight,helpers,a,f,first,elbow,along,reach,shape:shapes(data[side]),bend:0,wristShape:shapes(wristData[side]),fold:[0,0],palm});
  }
  skeleton.boneTexture?.dispose();skeleton.boneTexture=null;skeleton.init();
 
@@ -55,8 +59,8 @@ export function elbows(body,nodes){
   const {geometry}=mesh,{position,skinIndex,skinWeight}=geometry.attributes;
   const index=new Uint16Array(skinIndex.count*4),weight=new Float32Array(index.length);
   for(let i=0;i<index.length;i++){index[i]=skinIndex.getComponent(i>>2,i&3);weight[i]=skinWeight.getComponent(i>>2,i&3)}
-  for(const {a,f,h,first,elbow,wrist,axis,along,reach,shape} of arms){
-   const near=[];
+  for(const {a,f,h,first,elbow,wrist,axis,along,reach,shape:elbowShape,wristShape} of arms){
+   const close=[],cuff=[];
    for(let i=0;i<position.count;i++){
     let own=0,palm=0;const parts=[];
     for(let k=i*4;k<i*4+4;k++)if(index[k]===a||index[k]===f)own+=weight[k];else if(index[k]===h)palm+=weight[k];else if(weight[k]>0)parts.push([index[k],weight[k]]);
@@ -76,25 +80,28 @@ export function elbows(body,nodes){
     parts.sort((x,y)=>y[1]-x[1]).length=Math.min(4,parts.length);
     const sum=parts.reduce((s,p)=>s+p[1],0);
     for(let k=0;k<4;k++){index[i*4+k]=parts[k]?.[0]??0;weight[i*4+k]=(parts[k]?.[1]??0)/sum}
-    if(own>.5&&Math.abs(t)<EDGE)near.push(i);
+    if(own>.5&&Math.abs(t)<EDGE)close.push(i);
+    if(own>.5&&t>0&&Math.abs(v.fromBufferAttribute(position,i).sub(wrist).dot(axis))<.06)cuff.push(i);
    }
-   // Each point of the skin has its own shape; cloth takes the shape of the skin right under it.
-   let ids=shape.ids,from=null;
-   if(mesh!==body){
-    if(!near.length)continue;
-    ids=Uint32Array.from(near);from=near.map(i=>{
-     const best=[];v.fromBufferAttribute(position,i);
-     for(let k=0;k<shape.ids.length;k++){
-      const j=shape.ids[k],d=(rest.getX(j)-v.x)**2+(rest.getY(j)-v.y)**2+(rest.getZ(j)-v.z)**2;
-      if(best.length<4||d<best[3][1]){best.push([k,d]);best.sort((x,y)=>x[1]-y[1]);best.length=Math.min(4,best.length)}
-     }
-     const all=best.reduce((s,b)=>s+1/(b[1]+1e-6),0);return best.map(([k,d])=>[k*3,1/(d+1e-6)/all]);
-    });
+   for(const [shape,near,fold] of [[elbowShape,close,false],[wristShape,cuff,true]]){
+    // Each point of the skin has its own shape; cloth takes the shape of the skin right under it.
+    let ids=shape.ids,from=null;
+    if(mesh!==body){
+     if(!near.length)continue;
+     ids=Uint32Array.from(near);from=near.map(i=>{
+      const best=[];v.fromBufferAttribute(position,i);
+      for(let k=0;k<shape.ids.length;k++){
+       const j=shape.ids[k],d=(rest.getX(j)-v.x)**2+(rest.getY(j)-v.y)**2+(rest.getZ(j)-v.z)**2;
+       if(best.length<4||d<best[3][1]){best.push([k,d]);best.sort((x,y)=>x[1]-y[1]);best.length=Math.min(4,best.length)}
+      }
+      const all=best.reduce((s,b)=>s+1/(b[1]+1e-6),0);return best.map(([k,d])=>[k*3,1/(d+1e-6)/all]);
+     });
+    }
+    const make=(name,values,unit)=>({name,values,unit,now:new Float32Array(ids.length*3),version:-1,bend:-1,tuck:0,fresh:true});
+    const runs=[]; // the points as a few stretches, so that only those are sent to the graphics card
+    for(const i of ids){const last=runs.at(-1);if(last&&i>=last[0]&&i-last[1]<64)last[1]=Math.max(last[1],i);else runs.push([i,i])}
+    skins.push({fold,shape,runs,mesh,geometry,arm:arms.find(o=>o.first===first),ids,from,layers:[make('position',shape.move,1/2e5),make('normal',shape.normal,1/63)]});
    }
-   const make=(name,values,unit)=>({name,values,unit,now:new Float32Array(ids.length*3),version:-1,bend:-1,tuck:0,fresh:true});
-   const runs=[]; // the points as a few stretches, so that only those are sent to the graphics card
-   for(const i of ids){const last=runs.at(-1);if(last&&i>=last[0]&&i-last[1]<64)last[1]=Math.max(last[1],i);else runs.push([i,i])}
-   skins.push({runs,mesh,geometry,arm:arms.find(o=>o.first===first),ids,from,layers:[make('position',shape.move,1/2e5),make('normal',shape.normal,1/63)]});
   }
   geometry.setAttribute('skinIndex',new T.BufferAttribute(index,4));
   geometry.setAttribute('skinWeight',new T.BufferAttribute(weight,4));
@@ -107,12 +114,13 @@ export function elbows(body,nodes){
  const turn=new T.Quaternion(),bent=new T.Quaternion(),half=new T.Quaternion(),rolls=[0,1,2].map(()=>new T.Quaternion());
  // Run after the other shapes of the body: they write the same points, and start over when they change.
  function sculpt(skin){
+  if(skin.fold)return crease(skin);
   const {mesh,geometry,arm,ids,from,layers,runs}=skin;if(!mesh.visible)return;
   const {angles,size}=arm.shape,x=arm.bend;
   let k=0;while(k<angles.length-1&&x>angles[k])k++;
   const low=k?angles[k-1]:0,w=Math.min(1.15,(x-low)/(angles[k]-low));
   // Skin under a sleeve sinks in a little at strong bends, or it shows through where the cloth folds.
-  const sleeve=mesh===body&&skins.some(o=>o.arm===arm&&o.mesh!==body&&o.mesh.visible&&o.ids.length>200);
+  const sleeve=mesh===body&&skins.some(o=>o.arm===arm&&o.mesh!==body&&o.mesh.visible&&!o.fold&&o.ids.length>200);
   for(const layer of layers){
    const tuck=sleeve&&layer.name==='position'?.022*smooth(x,1.5,2.2):0;
    const att=geometry.attributes[layer.name],dst=att.array,{values,unit,now,fresh}=layer;
@@ -122,6 +130,23 @@ export function elbows(body,nodes){
    for(let i=0;i<ids.length;i++)for(let c=0;c<3;c++){
     let y=0;if(from)for(const [j,s] of from[i])y+=at(j+c)*s;else y=at(i*3+c);
     if(tuck)y-=tuck*out.getComponent(ids[i],c);
+    const n=i*3+c;dst[ids[i]*3+c]+=y-(fresh?0:now[n]);now[n]=y;
+   }
+   if(fresh)att.clearUpdateRanges();else for(const [i,j] of runs)att.addUpdateRange(i*3,(j-i+1)*3);
+   att.needsUpdate=true;
+  }
+ }
+ // The folds of the wrist: to the palm, and back.
+ function crease({mesh,geometry,arm,shape,ids,from,layers,runs}){
+  if(!mesh.visible)return;
+  const [a,b]=arm.fold;
+  for(const layer of layers){
+   const att=geometry.attributes[layer.name],dst=att.array,{values,unit,now,fresh}=layer;
+   if(!fresh&&Math.abs(a-layer.bend)<1e-3&&Math.abs(b-layer.tuck)<1e-3)continue;
+   layer.bend=a;layer.tuck=b;
+   const at=c=>(values[c]*a+values[shape.size+c]*b)*unit;
+   for(let i=0;i<ids.length;i++)for(let c=0;c<3;c++){
+    let y=0;if(from)for(const [j,s] of from[i])y+=at(j+c)*s;else y=at(i*3+c);
     const n=i*3+c;dst[ids[i]*3+c]+=y-(fresh?0:now[n]);now[n]=y;
    }
    if(fresh)att.clearUpdateRanges();else for(const [i,j] of runs)att.addUpdateRange(i*3,(j-i+1)*3);
@@ -142,6 +167,9 @@ export function elbows(body,nodes){
    all.copy(hand.quaternion).multiply(flat);const more=wrap(about(all,spin)),sum=own+more;
    roll.setFromAxisAngle(spin,more);if(roll.dot(all)<0)all.set(-all.x,-all.y,-all.z,-all.w);
    // The middle line of the wrist is a curve that leaves the forearm and meets the hand in their own directions.
+   tip.copy(spin).applyQuaternion(all).applyQuaternion(half.copy(roll).invert()); // as seen from the turned forearm
+   const back=Math.asin(Math.max(-1,Math.min(1,-tip.dot(o.palm))));
+   o.fold[0]=Math.min(1.5,Math.max(0,-back)/.55);o.fold[1]=Math.min(1.35,Math.max(0,back)/.85);
    tip.copy(spin).applyQuaternion(all).multiplyScalar(CUFF/2);
    for(let k=1;k<4;k++){
     const x=k/4;half.slerpQuaternions(roll,all,x);
