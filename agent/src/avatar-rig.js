@@ -45,7 +45,7 @@ export async function loadRig(canvas,progress){
  Object.assign(above.shadow.camera,{left:-1.6,right:1.6,top:1.8,bottom:-1.8,near:1,far:12});
  scene.add(above,above.target);
  const floor=new T.Mesh(new T.PlaneGeometry(5,5),new T.ShadowMaterial({opacity:.3,depthWrite:false}));
- floor.rotation.x=-Math.PI/2;floor.position.y=.016;floor.receiveShadow=true;scene.add(floor);
+ floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
  // and the soft dark patch right under her feet
  const dot=document.createElement('canvas');dot.width=dot.height=64;
  const paint=dot.getContext('2d'),fade=paint.createRadialGradient(32,32,0,32,32,32);
@@ -53,7 +53,7 @@ export async function loadRig(canvas,progress){
  paint.fillStyle=fade;paint.fillRect(0,0,64,64);
  const contact=[0,1].map(()=>{
   const m=new T.Mesh(new T.PlaneGeometry(.3,.36),new T.MeshBasicMaterial({map:new T.CanvasTexture(dot),transparent:true,depthWrite:false}));
-  m.rotation.x=-Math.PI/2;m.position.y=.018;scene.add(m);return m;
+  m.rotation.x=-Math.PI/2;scene.add(m);return m;
  });
  const face=[],names=new Set(),nodes={};
  // How much each expression gives way to the lips while she talks.
@@ -88,7 +88,7 @@ export async function loadRig(canvas,progress){
   });
  }
  // The skin of her feet, to keep her lowest toe on the floor in every pose.
- const FLOOR=.017,soles=[];
+ const PRESS=.003,soles=[]; // soles flatten a little under her weight
  root.traverse(o=>{
   if(!o.isSkinnedMesh||o.name.startsWith('Wear_'))return;
   const toes=new Set();o.skeleton.bones.forEach((b,i)=>{if(/(Foot|Toe)/.test(b.name))toes.add(i)});
@@ -119,7 +119,7 @@ export async function loadRig(canvas,progress){
   const away=performanceRig.apply(body,root);
   const center=nodes.mixamorigHips.position.clone().applyQuaternion(root.quaternion);
   above.position.set(center.x-.9,6,center.z-1.5);above.target.position.set(center.x,.4,center.z);
-  floor.position.x=center.x;floor.position.z=center.z;
+  floor.position.set(center.x,rooms.ground+.002,center.z);for(const c of contact)c.position.y=rooms.ground+.003;
   head.quaternion.multiply(q.setFromEuler(euler.set(pose.nod,pose.turn-.19*away,pose.roll)));
   spine.rotation.x+=pose.breath*.012;
   jaw.quaternion.setFromAxisAngle(axis,(pose['Jaw Open']||0)*Math.PI/15);
@@ -135,7 +135,7 @@ export async function loadRig(canvas,progress){
   update();
   root.updateMatrixWorld(true);
   const sole=lowest();
-  if(Number.isFinite(sole)){root.position.y=FLOOR-sole;root.updateMatrixWorld(true)}
+  if(Number.isFinite(sole)){root.position.y=rooms.ground-PRESS-sole;root.updateMatrixWorld(true)}
   ['Left','Right'].forEach((side,i)=>{
    nodes['mixamorig'+side+'ToeBase'].getWorldPosition(vec);
    contact[i].position.x=vec.x;contact[i].position.z=vec.z;

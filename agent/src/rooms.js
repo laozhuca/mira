@@ -4,6 +4,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // Mira's rooms: small models with the light already baked into them (COLOR_0 = sqrt(light/4):
 // red daylight, green lamplight, blue the glow of the lamps), so one model serves every hour.
 const VIEW={room:'city',kitchen:'city',bedroom:'city',backyard:'city',gym:'beach'};
+// She stands on a rug in these rooms (its thickness, as in rooms.py), on the bare floor in the others.
+const RUG={room:.012,bedroom:.012};
 // Where the camera may go: clear of walls and tall furniture (x, z around Mira).
 const FREE={
  room:[[-2.4,4.7],[3,4.7],[3,-1.6],[2.2,-1.75],[-1.2,-1.85],[-2.4,-.9]],
@@ -37,7 +39,7 @@ export function createRooms(scene,horizonHeight){
  const models=new Map(),views=new Map(),loader=new GLTFLoader(),pictures=new T.TextureLoader();
  const url=file=>new URL('./rooms/'+file+(file.endsWith('.glb')?'?v=2':''),import.meta.url).href;
  const state={mira:TIMES.day.mira,power:1};
- let free=null;
+ let free=null,ground=0;
  let shown=null,wanted=0;
  // The view is a ring around the room, mirrored so it has no seam.
  const R=14,arc=R*Math.PI/2;
@@ -72,13 +74,15 @@ export function createRooms(scene,horizonHeight){
    const turn=++wanted,place=VIEW[name],[room,picture]=await Promise.all([model(name),view(place+'-'+when)]);
    if(turn!==wanted)return; // another room was chosen while this one loaded
    if(shown!==room){if(shown)scene.remove(shown);scene.add(room);shown=room}
-   free=FREE[name];
+   free=FREE[name];ground=RUG[name]||0;
    const t=TIMES[when],h=arc*picture.image.height/picture.image.width;
    day.value.set(...t.day);lamp.value.set(...t.lamp);state.mira=t.mira;state.power=t.power;
    outside.material.map=picture;outside.material.needsUpdate=true;outside.visible=true;
    outside.scale.y=h;outside.position.y=horizonHeight+h*(.5-HORIZON[place]);
    scene.background=new T.Color(t.sky);
   },
+  // height of the surface under Mira's feet
+  get ground(){return ground},
   // how far the camera can go from Mira in this direction
   reach(dx,dz){
    let far=Infinity;
