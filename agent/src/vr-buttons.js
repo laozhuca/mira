@@ -25,8 +25,11 @@ function picture({label,icon,image}){
  return t;
 }
 
+// A solid beam, 1 m along -z: lines are only a pixel wide, too thin to see in a headset.
+export const rod=()=>new T.CylinderGeometry(1,1,1,10,1,true).rotateX(Math.PI/2).translate(0,0,-.5);
+
 export function createButtons(origin,session,space,menu){
- const plane=new T.PlaneGeometry(SIZE,SIZE),edge=new T.PlaneGeometry(SIZE*1.09,SIZE*1.09),ball=new T.SphereGeometry(1,10,8);
+ const plane=new T.PlaneGeometry(SIZE,SIZE),edge=new T.PlaneGeometry(SIZE*1.09,SIZE*1.09),ball=new T.SphereGeometry(1,10,8),stick=rod();
  const material=options=>new T.MeshBasicMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false,...options});
  const frame=(()=>{ // the bright edge of a button that is pointed at or chosen
   const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
@@ -49,10 +52,10 @@ export function createButtons(origin,session,space,menu){
   }));
   // the hand itself: a controller as a small pointer, a bare hand as its joints
   h.dot=new T.Mesh(ball,material({color:0xd9cfff,opacity:.9}));h.dot.scale.set(.012,.012,.012);h.dot.renderOrder=32;
-  h.beam=new T.Line(new T.BufferGeometry().setFromPoints([eye,eye]),new T.LineBasicMaterial({color:0xd9cfff,transparent:true,opacity:.7,depthTest:false,toneMapped:false}));
-  h.beam.frustumCulled=false;h.beam.renderOrder=32;
+  h.beam=new T.Mesh(stick,material({color:0xc9b6ff,opacity:.85}));h.beam.frustumCulled=false;h.beam.renderOrder=33;
+  h.end=new T.Mesh(ball,material({color:0xffffff}));h.end.renderOrder=34;
   h.joints=new T.InstancedMesh(ball,new T.MeshBasicMaterial({color:0xcfc4f2,toneMapped:false}),25);h.joints.frustumCulled=false;
-  origin.add(h.group,h.dot,h.beam,h.joints);hands.set(side,h);return h;
+  origin.add(h.group,h.dot,h.beam,h.end,h.joints);hands.set(side,h);return h;
  }
  const buttons=h=>h.pages.get(h.page);
  function press(h,b,source){
@@ -77,7 +80,7 @@ export function createButtons(origin,session,space,menu){
    const a=h.yaw+b.turn;b.at.set(-Math.sin(a)*Math.cos(b.up),Math.sin(b.up),-Math.cos(a)*Math.cos(b.up)).multiplyScalar(FAR).add(h.at);
   }
   h.dot.position.copy(h.at);
-  const line=h.beam.geometry.attributes.position;line.setXYZ(0,h.at.x,h.at.y,h.at.z);line.setXYZ(1,h.at.x+dir.x*.2,h.at.y+dir.y*.2,h.at.z+dir.z*.2);line.needsUpdate=true;
+  h.beam.position.copy(h.at);h.beam.quaternion.copy(q);
   let n=0;
   if(source.hand&&frame.getJointPose)for(const joint of source.hand.values()){
    const j=frame.getJointPose(joint,space);if(!j||n>24)continue;
@@ -108,7 +111,14 @@ export function createButtons(origin,session,space,menu){
    for(const h of hands.values())h.shown=false;
    const sources=[...session.inputSources].filter(s=>s.targetRayMode==='tracked-pointer'&&s.handedness!=='none');
    for(const s of sources)sees(hand(s.handedness),frame,s,dt);
-   const over=new Set();for(const s of sources){const hit=pointed(s);if(hit)over.add(hit[1])}
+   const over=new Set();for(const s of sources){
+    const h=hands.get(s.handedness),hit=pointed(s);if(hit)over.add(hit[1]);
+    if(!h.ray)continue;
+    // the beam ends at the button it points at
+    const long=hit?hit[1].at.distanceTo(h.at):.6,wide=hit?.003:.002;
+    h.beam.scale.set(wide,wide,long);h.beam.material.color.set(hit?0xffffff:0xc9b6ff);
+    h.end.position.copy(h.at).addScaledVector(h.ray,long);h.end.scale.setScalar(hit?.008:.005);
+   }
    // a bare fingertip touches the other hand's buttons
    for(const s of sources){
     const h=hands.get(s.handedness),other=hands.get(s.handedness==='left'?'right':'left');
@@ -118,7 +128,7 @@ export function createButtons(origin,session,space,menu){
     if(!near)h.touched=false;else if(far<.035&&!h.touched){h.touched=true;press(other,near)}
    }
    for(const h of hands.values()){
-    h.group.visible=h.shown&&!hide;h.dot.visible=h.beam.visible=h.shown;h.joints.visible=h.shown&&h.joints.count>0;
+    h.group.visible=h.shown&&!hide;h.dot.visible=h.beam.visible=h.end.visible=h.shown;h.joints.visible=h.shown&&h.joints.count>0;
     if(h.joints.visible)h.dot.visible=false;
     const show=.55+.45*clamp(h.raised);
     for(const [key,list] of h.pages)for(const b of list){
@@ -131,8 +141,8 @@ export function createButtons(origin,session,space,menu){
    }
   },
   dispose(){
-   for(const h of hands.values()){origin.remove(h.group,h.dot,h.beam,h.joints);h.beam.geometry.dispose()}
-   for(const t of textures.values())t.dispose();frame.dispose();plane.dispose();edge.dispose();ball.dispose();
+   for(const h of hands.values()){origin.remove(h.group,h.dot,h.beam,h.end,h.joints)}
+   for(const t of textures.values())t.dispose();frame.dispose();plane.dispose();edge.dispose();ball.dispose();stick.dispose();
   },
  };
 }

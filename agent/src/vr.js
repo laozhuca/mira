@@ -1,6 +1,6 @@
 import * as T from 'three';
 import floors from './floors.json';
-import { createButtons } from './vr-buttons.js';
+import { createButtons, rod } from './vr-buttons.js';
 
 // The visitor in VR. The rooms and Mira are built large (her eyes are 1.78 m up); in the headset
 // everything is scaled so that hers are at 1.55 m, and a visitor who sits is raised to standing height.
@@ -13,11 +13,11 @@ const isHand=source=>!!source.hand||source.profiles.some(p=>/hand/.test(p));
 const pointsToWalk=source=>isHand(source)&&source.handedness==='left';
 
 export function createVisitor(renderer,scene,camera,rooms,mira,menu){
- const origin=new T.Group(),up=new T.Vector3(0,1,0),head=new T.Vector3(),look=new T.Vector3(),q=new T.Quaternion(),v=new T.Vector3(),dir=new T.Vector3();
+ const origin=new T.Group(),up=new T.Vector3(0,1,0),ahead=new T.Vector3(0,0,-1),head=new T.Vector3(),look=new T.Vector3(),q=new T.Quaternion(),v=new T.Vector3(),dir=new T.Vector3();
  origin.scale.setScalar(SCALE);scene.add(origin);origin.add(camera);
  const ring=new T.Mesh(new T.RingGeometry(.17,.23,40),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false,toneMapped:false}));
  ring.rotation.x=-Math.PI/2;ring.visible=false;
- const line=new T.Line(new T.BufferGeometry().setFromPoints([v,v]),new T.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.6,toneMapped:false}));
+ const line=new T.Mesh(rod(),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.6,depthWrite:false,toneMapped:false}));
  line.frustumCulled=false;line.visible=false;scene.add(ring,line);
  const session=renderer.xr.getSession(),space=renderer.xr.getReferenceSpace();
  let room=rooms.name,placed=false,guessed=false,lift=0,last=0,turned=false,aim=null,goal=null;
@@ -99,7 +99,8 @@ export function createVisitor(renderer,scene,camera,rooms,mira,menu){
     const [spot,off]=nearest(v.x+dir.x*far,v.z+dir.z*far);
     if(spot&&off<.8){
      goal=spot;ring.position.set(spot[0],rooms.ground+.01,spot[1]);
-     const at=line.geometry.attributes.position;at.setXYZ(0,v.x,v.y,v.z);at.setXYZ(1,...ring.position);at.needsUpdate=true;
+     line.position.copy(v);line.scale.set(.004,.004,v.distanceTo(ring.position));
+     line.quaternion.setFromUnitVectors(ahead,dir.copy(ring.position).sub(v).normalize());
     }
    }
   }
