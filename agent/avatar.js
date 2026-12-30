@@ -9,7 +9,7 @@
 //   setMood(state)          idle / listening / thinking / speaking
 //   speak(keys, clock)      lip sync from Kokoro's timed sounds (lipsync.js)
 //   setLevel(v)             loudness, for speech without timing
-//   onArrive, onHello       called when she has walked on, and when she should greet
+//   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
 import { loadRig } from './rig.js?v=10';
@@ -19,8 +19,8 @@ const unit = (x) => Math.max(0, Math.min(1, x));
 const FULL = { target: 1.0, height: 2.4 }, CLOSE = { target: 1.6, height: 0.8 }, FACE = { target: 1.74, height: 0.5 };
 const ENTRANCE = 'Elegant', FADE = 0.6;
 const ease = (x) => x * x * (3 - 2 * x);
-// Once she has walked on, the camera circles her: seconds, and when in it she says hello.
-const CIRCLE = 13, HELLO = 0.7;
+// As she walks on, the camera circles her: seconds, and when in it she says hello.
+const CIRCLE = 10, HELLO = 0.7;
 
 // Mira's mouth shapes (lipsync.js) as Mira's fitted speech poses
 // (Mira-Visemes.json). Jaw Open is in rig units: 1 = 12 degrees.
@@ -94,7 +94,7 @@ export class Avatar {
     this.framing = 0;
     this.talkTurn = 0;
     this.circle = null;      // {start}: the camera's opening circle, while it lasts
-    this.onArrive = this.onHello = () => {};
+    this.onEnter = this.onHello = () => {};
   }
 
   // Called once the page is ready: she walks on from the back left.
@@ -103,6 +103,8 @@ export class Avatar {
     this.entered = true;
     this.play(ENTRANCE, now);
     this.from = null;
+    if (!this.rig.inXR() && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.circle = { start: now };
+    this.onEnter();
   }
 
   play(clip, t) {
@@ -122,7 +124,7 @@ export class Avatar {
     view.tilt = (u < 0.5 ? -0.17 : 0.3) * wave;
     this.framing = u;
   }
-  hello() { if (!this.greeted) { this.greeted = true; this.onHello(); } }
+  hello() { if (this.landed && !this.greeted) { this.greeted = true; this.onHello(); } }
   takeCamera() {
     if (!this.circle) return;
     this.circle = null;
@@ -316,9 +318,7 @@ export class Avatar {
     const arrived = this.arrived = this.entered && (!this.act || this.act.clip !== ENTRANCE || t - this.act.start > this.rig.clips[ENTRANCE].duration - .55);
     if (arrived && !this.landed) {
       this.landed = true;
-      this.onArrive();
-      if (this.close === null && !this.home && !this.rig.inXR() && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.circle = { start: t };
-      else this.hello();
+      if (!this.circle) this.hello();
     }
     if (this.circle) this.opening(t, view);
     else this.framing += ((this.close ?? (arrived ? 1 : 0)) - this.framing) * (1 - Math.exp(-dt * 2.2));

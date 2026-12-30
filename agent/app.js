@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=16';
+import { Avatar } from './avatar.js?v=17';
 import { keyframes } from './lipsync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -707,7 +707,7 @@ function endGreeting() {
   setTimeout(() => el.classList.remove('on'), Math.max(1500, helloShown + 6000 - performance.now())); // time to read it
 }
 // Her voice is made during the shot, so she speaks on cue.
-avatar.onArrive = () => {
+avatar.onEnter = () => {
   if (chatted) return;
   greeting = helloLines().map((text, i) => ({ text, audio: speaker.makeAudio(text), moves: i ? null : ['smile'], native: voiceMode === 'phone' }));
 };
