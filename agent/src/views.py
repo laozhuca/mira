@@ -11,21 +11,13 @@ def shift(strip, ref):
     F = np.fft.fft2(lum(ref)) * np.conj(np.fft.fft2(lum(strip))); c = np.fft.ifft2(F / (abs(F) + 1e-3)).real
     r = range(-10, 11); return max(((c[y, x], y, x) for y in r for x in r))
 def rows(a): return gaussian_filter1d(a.mean(1), 14, axis=0) + .01
-def settle(a, keep=.64, horizon=.585):
-    """the mountain a little lower, so its summit fits in the picture; the edge that joins downtown stays as it is"""
-    out = a.copy(); y0 = horizon * H; y = np.arange(H)
-    for x in range(S):
-        t = np.clip((x / S - .2) / .2, 0, 1); k = 1 - (1 - keep) * t * t * (3 - 2 * t)
-        src = np.where(y < y0, np.maximum(0, y0 - (y0 - y) / k), y)
-        i = np.floor(src).astype(int); f = (src - i)[:, None]; out[:, x] = a[i, x] * (1 - f) + a[np.minimum(i + 1, H - 1), x] * f
-    return out
 def smooth(n): x = np.linspace(0, 1, n); return (x * x * (3 - 2 * x))[None, :, None]
 for w in ('day', 'morning', 'twilight', 'night'):
     city = load(f'img/city-{w}.jpg'); pano = np.zeros((H, 4 * S, 3), 'f4'); at = round(1.5 * S); pano[:, at:at + S] = city
     sides = {}
     for s in ('left', 'right'):
         a = load(f'pano/{s}-{w}.jpg')
-        if s == 'right': a = settle(a)[:, ::-1]; ref = city[:, ::-1][:, :lap]      # work with the join on the right
+        if s == 'right': a = a[:, ::-1]; ref = city[:, ::-1][:, :lap]      # work with the join on the right
         else: ref = city[:, :lap]
         score, y, x = shift(a[:, -lap:], ref); a = np.roll(a, (y, x), (0, 1))
         if x > 0: a[:, :x] = a[:, x:x + 1]
@@ -45,7 +37,7 @@ for w in ('day', 'morning', 'twilight', 'night'):
     k = np.clip((np.linspace(0, 1, n) - .02) / .18, 0, 1); k = (k * k * (3 - 2 * k))[None, :, None]; f = mr * (1 - k) + ml * k
     pano[:, a0:4 * S] = f[:, :4 * S - a0]; pano[:, :x] = f[:, 4 * S - a0:]
     # one even sky across the joins, down to just above the summit (lower beside it, where the join is)
-    low = np.full(4 * S, .33); low[round(2.3 * S):round(2.6 * S)] = .42; low = gaussian_filter1d(low, 25, mode='wrap')
+    low = np.full(4 * S, .4); low = gaussian_filter1d(low, 25, mode='wrap')
     m = np.clip((low[None] - np.arange(H)[:, None] / H) / .05, 0, 1)[..., None]
     pano = pano * (1 - m) + gaussian_filter1d(pano, 170, axis=1, mode='wrap') * m
     pano = np.clip(pano + (np.random.default_rng(1).random(pano.shape[:2])[..., None] - .5) / 255 * m, 0, 1)
