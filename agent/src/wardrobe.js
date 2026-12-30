@@ -2,7 +2,7 @@ import * as T from 'three';
 
 // Garment packs contain only skin weights, materials and sparse cloth deformations.
 // All looks use the already animated Sage skeleton, including the secondary motion.
-export function wardrobe(root,nodes,load){
+export function wardrobe(root,nodes,load,fit){
  const body=nodes.Midnight,lining=body.material.map;
  const sage={parts:root.children.filter(o=>o.name.startsWith('Wear_Sage_')),map:lining,update(){}};
  const looks=new Map([['sage',Promise.resolve(sage)]]),textures=new Map();
@@ -20,7 +20,7 @@ export function wardrobe(root,nodes,load){
   if(!parts.length)throw Error('Missing garment');
   for(const o of parts){
    if(o.skeleton.bones.some((b,i)=>b.name!==body.skeleton.bones[i]?.name))throw Error('Skeleton mismatch');
-   o.bind(body.skeleton,body.bindMatrix);
+   fit(o);o.bind(body.skeleton,body.bindMatrix);
    o.frustumCulled=false;o.castShadow=true;o.visible=false;
    if(o.material.metalness>.4)o.material.metalness=.28;
    const swing=/^Wear_Cocoa_(Gold|Pearls|Ties)$/.test(o.name);

@@ -33,3 +33,5 @@ From the agent directory, run `python3 src/wardrobe.py /path/to/full.bin`
 with the matching Walk Studio export to regenerate garment packs and lining
 textures. The WebP thumbnails are separate. Rebuild rig.js with
 `sh src/build.sh` after changing src/wardrobe.js.
+
+`src/elbows.js` adds four helper bones to each arm when the model loads, so the elbows keep a firm point and a full crease; sleeves use them too.

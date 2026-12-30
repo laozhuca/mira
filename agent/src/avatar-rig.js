@@ -4,6 +4,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { unpack, sparseLoader, sparseUpdates } from './packed.js';
+import { elbows } from './elbows.js';
 import { createRooms } from './rooms.js';
 import { createVisitor } from './vr.js';
 
@@ -111,7 +112,8 @@ export async function loadRig(canvas,progress){
  const axis=new T.Vector3(...jaw.userData.hingeAxis).normalize();
  const base=new Map();
  for(const bone of [head,spine,nodes.mixamorigLeftArm,nodes.mixamorigRightArm,nodes.mixamorigLeftForeArm,nodes.mixamorigRightForeArm])base.set(bone,bone.quaternion.clone());
- const clothes=wardrobe(root,nodes,key=>model(()=>{},'./wardrobe/'+key+'.bin'));
+ const joints=elbows(nodes.Midnight,nodes);
+ const clothes=wardrobe(root,nodes,key=>model(()=>{},'./wardrobe/'+key+'.bin'),joints.fit);
  const performanceRig=motion(nodes,period);
  const {sample,mix,clips}=performanceRig;
  let lastLight=-1,lastRoom=null,session=null,visitor=null;
@@ -140,6 +142,7 @@ export async function loadRig(canvas,progress){
   root.updateMatrixWorld(true);
   const sole=lowest();
   if(Number.isFinite(sole)){root.position.y=rooms.ground-PRESS-sole;root.updateMatrixWorld(true)}
+  joints.update();
   ['Left','Right'].forEach((side,i)=>{
    nodes['mixamorig'+side+'ToeBase'].getWorldPosition(vec);
    contact[i].position.x=vec.x;contact[i].position.z=vec.z;
