@@ -55,6 +55,9 @@ const EXPRESSIONS = {
 const STAY = ['smile', 'grin', 'laugh', 'amused', 'pout'];
 const HOLD = { smile: 3.5, grin: 3, laugh: 2.2, wink: 1.2, surprise: 2, pout: 2.5, ooh: 1.6 };
 
+// Expressions come on quickly and leave slowly: seconds to fade back to rest.
+const APPEAR = 0.45, LEAVE = { smile: 3.6, grin: 3.8, amused: 3.6, pout: 2.4, surprise: 1.4, ooh: 0.8, wink: 0.4 };
+
 // Head gestures: a function of time since the start (s) returning offsets,
 // and how long they last.
 const GESTURES = {
@@ -175,6 +178,30 @@ export class Avatar {
   // A new sentence without a cue: the last expression may fade.
   relax() { if (this.expr) this.expr.stay = false; }
 
+  // The expression at time t, on its way from the last one to this one (or to rest).
+  faceAt(t, ex) {
+    const rest = this.mood === 'listening' ? { 'Pose Smile': 0.35, Squint: 0.08 }   // relaxed and attentive
+      : this.mood === 'speaking' || this.mood === 'idle' ? { 'Pose Smile': 0.18 } : {};
+    const name = this.expr?.name ?? 'rest';
+    if (name !== this.faceName) {
+      this.turn = { from: this.face || {}, start: t, length: ex ? APPEAR : LEAVE[this.faceName] ?? APPEAR };
+      // People tend to blink as a smile lets go.
+      if (!ex && this.turn.length > 2) this.nextBlink = t + 0.5;
+      this.faceName = name;
+    }
+    const to = ex || rest, { from, start, length } = this.turn, u = (t - start) / length, face = {};
+    for (const n of new Set([...Object.keys(from), ...Object.keys(to)])) {
+      // Lips close over the teeth first; the smile itself lingers.
+      const k = ease(unit(n === 'Pose Grin' && !ex ? u / 0.6 : u));
+      face[n] = (from[n] || 0) * (1 - k) + (to[n] || 0) * k;
+    }
+    if (!ex && from['Pose Grin']) {
+      const k = ease(unit(u));
+      face['Pose Smile'] = Math.min(1, face['Pose Smile'] + 1.6 * from['Pose Grin'] * k * (1 - k));
+    }
+    return (this.face = face);
+  }
+
   // The speech pose at time t, from Kokoro's keyframes: neighbouring sounds
   // blend from the middle of one to the middle of the next.
   visemeAt(t) {
@@ -198,13 +225,12 @@ export class Avatar {
 
     // Expression: held for a while, then she relaxes to a soft smile.
     const voiced = (this.keys && this.clock) || this.level > 0.02;
-    if (this.expr?.stay && (voiced || this.mood === 'speaking')) this.expr.until = Math.max(this.expr.until, t + 0.6);
-    if (this.expr?.name === 'laugh' && voiced) this.expr.name = 'amused';
+    if (this.expr?.stay && (voiced || this.mood === 'speaking')) this.expr.until = Math.max(this.expr.until, t + 1.2);
+    // A laugh settles into an amused smile, as she talks or once it is over.
+    if (this.expr?.name === 'laugh' && (voiced || t > this.expr.until)) this.expr = { ...this.expr, name: 'amused', until: Math.max(this.expr.until, t + 1.5) };
     if (this.expr && t > this.expr.until) this.expr = null;
     const ex = this.expr ? EXPRESSIONS[this.expr.name] : null;
-    if (ex) Object.assign(goal, ex);
-    else if (this.mood === 'listening') { goal['Pose Smile'] = 0.35; goal.Squint = 0.08; }   // relaxed and attentive
-    else if (this.mood === 'speaking' || this.mood === 'idle') goal['Pose Smile'] = 0.18;
+    Object.assign(goal, this.faceAt(t, ex));
     if (this.mood === 'thinking' && !ex) { goal['Gaze Up'] = 0.55; goal['Gaze Left'] = 0.35; goal['Brows Knit'] = 0.25; }
 
     // Speech.
