@@ -91,7 +91,7 @@ function showLoad() {
     $('loadbar').style.width = '100%';
     $('loader').classList.add('done');
     showWelcome();
-    if (!avatar.entered && !welcome.open) avatar.enter();
+    if (!avatar.entered && !welcome.open && !signingIn) avatar.enter();
     setTimeout(() => $('loader')?.remove(), 700);
   }
 }
@@ -208,7 +208,7 @@ $('forget').onclick = async () => {
     if (!r?.ok) { addMsg('error', "Couldn't reach the server to forget your chats. Try again in a moment."); return; }
   }
   localStorage.removeItem(SESSION_KEY);
-  history.length = 0; session.memory = ''; session.remembered = 0;
+  history.length = 0; session.memory = ''; session.remembered = 0; personal = null;
   log.replaceChildren();
 };
 
@@ -744,13 +744,46 @@ speaker.onIdle = () => {
 // ---------------------------------------------------------------- hello
 // Mira greets each visitor as the opening shot comes round to her face. It is
 // only spoken and captioned: never added to the chat, its history or her memory.
+// Someone signed in is greeted by name, and someone who has talked with her before
+// is asked about something they told her: her reply server writes that line, and the
+// set ones below are used when it can't in time.
 let greeting = null; // the lines being said, or waiting for the first tap
 let helloShown = 0;
-function helloLines() {
-  if (history.length) return ['Hey, welcome back!', "It's so good to see you again. What's on your mind today?"];
-  const h = new Date().getHours();
-  return [`Good ${h >= 4 && h < 12 ? 'morning' : h >= 12 && h < 18 ? 'afternoon' : 'evening'}! I'm Mira.`, "I'm so happy you're here. What would you like to talk about?"];
+let personal = null, helloAsked = Promise.resolve(); // the lines written for this visitor, and the wait for them
+let knowVisitor; // called once it is known whether they are signed in
+const visitorKnown = new Promise((done) => { knowVisitor = done; });
+const within = (ms, promise) => Promise.race([promise, new Promise((r) => setTimeout(r, ms))]);
+function firstName() {
+  const name = (account?.displayName || '').trim().split(/\s+/)[0];
+  return /^[\p{L}\p{M}'’-]{1,24}$/u.test(name) ? name : '';
 }
+function helloLines() {
+  const name = firstName(), you = name && `, ${name}`;
+  if (history.length) return [name ? `Hey ${name}, welcome back!` : 'Hey, welcome back!', "It's so good to see you again. What's on your mind today?"];
+  const h = new Date().getHours();
+  return [`Good ${h >= 4 && h < 12 ? 'morning' : h >= 12 && h < 18 ? 'afternoon' : 'evening'}${you}! I'm Mira.`, "I'm so happy you're here. What would you like to talk about?"];
+}
+// Asked without the sign-in token, so the server doesn't add it to their saved chat.
+async function writeHello() {
+  personal = null;
+  if (chatted || !history.length) return;
+  const who = account, name = firstName(), server = await serverCheck;
+  if (!server) return;
+  const ask = `[Not a message from them: ${name ? `${name} is` : 'they are'} back, and you speak first. In two short spoken sentences, 25 words at most, in the language they used above, welcome them back${name && ' by name'}, then ask how one cheerful thing THEY said in the messages above is going. Use only what is written there and never make up a memory: if nothing fits, just ask what is on their mind. Nothing sad or private.]`;
+  try {
+    const r = await fetch(server + '/reply', { method: 'POST', body: JSON.stringify({
+      messages: [...history.slice(1 - WINDOW), { role: 'user', content: ask }],
+      memory: who ? '' : session.memory,
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+      offset: -new Date().getTimezoneOffset(),
+    }) });
+    const { answer } = await r.json();
+    const lines = r.ok && answer ? answer.replace(/\bJoi\b/g, 'Mira').match(/[^.!?…。！？]+[.!?…。！？]*["'”’)]*(?:\s*\[[a-z ]+\])?/g) || [] : [];
+    const said = lines.map((l) => l.trim()).filter((l) => /\p{L}/u.test(takeCues(l).text));
+    if (who === account && said.length && said.length <= 4 && answer.length < 260) personal = said;
+  } catch { /* the set lines will do */ }
+}
+function visitorChanged() { helloAsked = writeHello(); knowVisitor(); }
 function endGreeting() {
   greeting = null;
   const el = $('hello');
@@ -759,12 +792,22 @@ function endGreeting() {
 // Her voice is made during the shot, so she speaks on cue.
 avatar.onEnter = () => {
   if (chatted) return;
-  greeting = helloLines().map((text, i) => ({ text, audio: speaker.makeAudio(text), moves: i ? null : ['smile'], native: voiceMode === 'phone' }));
+  const mine = greeting = [];
+  mine.ready = within(4500, visitorKnown.then(() => helloAsked)).then(() => {
+    if (greeting !== mine) return;
+    for (const line of personal || helloLines()) {
+      const { text, moves } = takeCues(line);
+      if (!mine.length && !moves.length) moves.push('smile');
+      mine.push({ text, audio: speaker.makeAudio(text), moves: moves.length ? moves : null, native: voiceMode === 'phone' });
+    }
+  });
 };
 avatar.onHello = async () => {
   if (!greeting) return;
-  if (state !== 'idle' || speaker.busy) { greeting = null; return; }
   const lines = greeting;
+  await lines.ready;
+  if (greeting !== lines) return;
+  if (state !== 'idle' || speaker.busy) { greeting = null; return; }
   $('hello').textContent = lines.map((l) => l.text).join(' ');
   $('hello').classList.add('on');
   helloShown = performance.now();
@@ -1015,9 +1058,11 @@ function showWelcome() {
   welcome.showModal();
   try { localStorage.setItem(welcomeKey, 'seen'); } catch {}
 }
-welcome.addEventListener('close', () => {
-  if (!avatar.entered && loadState.avatarDone && loadState.voiceDone) avatar.enter();
-});
+let signingIn = false, chatLoaded = () => {}; // she waits to walk on, so she can greet them by name
+function enterWhenReady() {
+  if (!avatar.entered && !signingIn && loadState.avatarDone && loadState.voiceDone) avatar.enter();
+}
+welcome.addEventListener('close', enterWhenReady);
 $('welcomeGuest').onclick = () => welcome.close();
 $('privacylink').onclick = () => $('privacy').showModal();
 function showChat(turns) {
@@ -1035,8 +1080,11 @@ async function startSignIn() {
   const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = await import(V + 'firebase-auth.js');
   const auth = getAuth(initializeApp(firebaseConfig,'mira-agent'));
   const googleSignIn = async () => {
-    try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+    signingIn = true;
+    const loaded = new Promise((done) => { chatLoaded = done; });
+    try { await signInWithPopup(auth, new GoogleAuthProvider()); await within(8000, loaded); }
     catch (e) { if (e?.code !== 'auth/popup-closed-by-user') addMsg('error', `Couldn't sign in: ${e?.message || e}`); }
+    finally { signingIn = false; enterWhenReady(); }
   };
   $('welcomeGoogle').onclick = () => {
     welcome.close();
@@ -1064,6 +1112,8 @@ async function startSignIn() {
         showChat(history);
         signBtn.textContent = (u.displayName || 'Signed in').split(' ')[0];
         signBtn.title = `Signed in as ${u.email || u.displayName}. Tap to sign out.`;
+        visitorChanged();
+        chatLoaded();
       } catch (e) {
         addMsg('error', `Couldn't load your saved chats: ${e.message}`);
         await signOut(auth);
@@ -1078,14 +1128,16 @@ async function startSignIn() {
       history.splice(0, history.length, ...(Array.isArray(s.history) ? s.history : []));
       session.memory = String(s.memory || ''); session.remembered = s.remembered | 0;
       showChat(history);
+      visitorChanged();
       signBtn.textContent = 'Sign in';
       signBtn.title = 'Sign in with Google so Mira remembers you on every device';
       showWelcome();
     }
     signBtn.hidden = false;
   });
+  return true;
 }
-startSignIn().catch(() => {});
+startSignIn().then((on) => { if (!on) visitorChanged(); }, visitorChanged); // no sign-in here: greet from this browser's chat
 
 async function getAnswer() {
   const server = await serverCheck;
