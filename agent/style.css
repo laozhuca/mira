@@ -20,7 +20,6 @@ html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at 38%
 .spin, .msg.assistant:empty::before, .status.thinking::before, #look-list button[aria-busy=true]::after, #vr[aria-busy=true]::after, #signin[aria-busy=true]::after {
   content: ''; display: inline-block; flex: none; box-sizing: border-box; width: 18px; height: 18px; border: 2.5px solid rgba(255,255,255,.22); border-top-color: var(--accent); border-radius: 50%;
   vertical-align: middle; animation: spin .8s linear infinite; }
-.spin.big { width: 46px; height: 46px; border-width: 4px; margin: 0 0 18px; }
 .status.thinking::before { width: 10px; height: 10px; border-width: 2px; border-top-color: currentColor; margin: -2px 6px 0 0; }
 #vr[aria-busy=true]::after, #signin[aria-busy=true]::after { width: 12px; height: 12px; border-width: 2px; margin: -2px 0 0 6px; }
 #look-list button { position: relative; }
