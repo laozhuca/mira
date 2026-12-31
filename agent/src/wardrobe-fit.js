@@ -147,6 +147,38 @@ export function fitWardrobe(body,ivoryWorn){
   }
  }
  flattenHalter();
+ // Continue the halter correction around the nape. Each quarter-radian
+ // sample gives the strap height, skin radius and radial slope (mm)
+ // measured between the clean rings above and below the original tie.
+ function cleanNape(){
+  const {hemOffset,hemNormal,liningTint}=body.geometry.attributes;
+  const {smoothstep,lerp}=T.MathUtils;
+  const profile=[[1640,40,-.39],[1639,41,-.4],[1636,44,-.45],
+   [1633,48,-.55],[1628,53,-.67],[1620,57,-.76],[1605,62,-.9],
+   [1588,67,-1.03],[1572,74,-1.1],[1550,80,-1.1]];
+  for(let i=0;i<position.count;i++){
+   const x=position.getX(i)*1000,y=position.getY(i)*1000,z=position.getZ(i)*1000;
+   // Supply color even on the transparent edge so interpolation never mixes in black.
+   if(y>1400)liningTint.setXYZ(i,.525,.346,.302);
+   if(y<1530||Math.abs(x)>110)continue;
+   const angle=Math.atan2(x,-40-z),a=Math.abs(angle),r=Math.hypot(x,z+40);
+   if(a>=2.15)continue;
+   const j=Math.floor(a*4),row=profile[j],next=profile[j+1];
+   const val=k=>lerp(row[k],next[k],a*4-j);
+   const dy=y-val(0),radius=val(1)+val(2)*dy;
+   const w=(1-smoothstep(Math.abs(dy),12,26))*(1-smoothstep(a,1.68,2.15));
+   if(!w||Math.abs(r-radius)>28)continue;
+   const sx=Math.sin(angle),cz=Math.cos(angle);
+   const shift=T.MathUtils.clamp(radius-r,-15,9)/1000;
+   const offset=vec(hemOffset,i).lerp(new T.Vector3(sx*shift,0,-cz*shift),w);
+   offset.toArray(hemOffset.array,3*i);
+   const slope=Math.sign(angle)*4*(next[1]-row[1]-val(2)*(next[0]-row[0]))/r;
+   const n=new T.Vector3(sx-cz*slope,-val(2),-cz-sx*slope).normalize();
+   vec(hemNormal,i).lerp(n.sub(vec(normal,i)),w).toArray(hemNormal.array,3*i);
+   liningTint.setXYZW(i,.525,.346,.302,Math.max(w,liningTint.getW(i)));
+  }
+ }
+ cleanNape();
  body.geometry.setAttribute("suitRest",position.clone());
  body.material.onBeforeCompile=shader=>{
   contour(shader);
@@ -159,7 +191,7 @@ export function fitWardrobe(body,ivoryWorn){
   shader.vertexShader='attribute vec4 liningTint; varying vec4 baseTint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbaseTint=liningTint;');
   shader.fragmentShader='varying vec4 baseTint;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',`#include <map_fragment>
-    float replaceHem=baseTint.a;
+    float replaceHem=suitPoint.y>1.4?smoothstep(.05,.68,baseTint.a):baseTint.a;
     diffuseColor.rgb=mix(diffuseColor.rgb,baseTint.rgb,replaceHem);`)
    .replace('#include <color_fragment>',`#include <color_fragment>
     float suit=0.;
@@ -203,12 +235,12 @@ export function fitWardrobe(body,ivoryWorn){
      diffuseColor.rgb=mix(diffuseColor.rgb,yarn,suit);
     }`)
    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-    roughnessFactor=mix(mix(roughnessFactor,.82,baseTint.a),.91,suit);`)
+    roughnessFactor=mix(mix(roughnessFactor,.82,replaceHem),.91,suit);`)
    .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
-    metalnessFactor*=1.-max(baseTint.a,suit);`)
+    metalnessFactor*=1.-max(replaceHem,suit);`)
    .replace('#include <normal_fragment_maps>',`vec3 clothNormal=normal;
     #include <normal_fragment_maps>
-    normal=normalize(mix(normal,clothNormal,max(baseTint.a,suit)));`);
+    normal=normalize(mix(normal,clothNormal,max(replaceHem,suit)));`);
  };
  const fitted=new WeakSet(); // Sage tiers share one material.
  return parts=>{
