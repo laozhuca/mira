@@ -132,8 +132,8 @@ export async function loadRig(canvas,progress){
   fingers=handDetail(mesh,nodes,hands.meta);
  }
  const clothes=wardrobe(root,nodes,key=>model(()=>{},packUrl(key)),joints.fit,joints.drop);
- const follow=secondary(nodes),yieldHair=giveWay([nodes.Hair,nodes.Hair_Crown],nodes);
  const performanceRig=motion(nodes,period);
+ const follow=secondary(nodes,performanceRig.rest),yieldHair=giveWay([nodes.Hair,nodes.Hair_Crown],nodes);
  const {sample,mix,clips}=performanceRig;
  const loosen=hands&&relax(nodes,hands.meta,performanceRig.rest);
  let frames=0,stand=0,lastLight=-1,lastRoom=null,session=null,visitor=null;
@@ -178,7 +178,7 @@ export async function loadRig(canvas,progress){
   const sole=(body.floor??0)<1?lowest():Infinity;
   if(Number.isFinite(sole))stand=body.floor?T.MathUtils.lerp(-PRESS-sole,stand,body.floor):-PRESS-sole;
   root.position.y=rooms.ground+stand;root.updateMatrixWorld(true);
-  follow(pose.frameDelta??0,amount);yieldHair(pose.frameDelta??0,body.hair,amount);
+  follow(pose.frameDelta??0,amount,body.floor??0);yieldHair(pose.frameDelta??0,body.hair,amount);
   if(amount){update();clothes.update()}
   joints.update();
   ['Left','Right'].forEach((side,i)=>{
