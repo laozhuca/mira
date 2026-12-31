@@ -1,3 +1,4 @@
+import { knitNormals,shadeKnit } from './ivory.js';
 import * as T from 'three';
 
 // Fit only the narrow band occupied by the baked swimsuit. Sample across UV
@@ -108,33 +109,47 @@ export function fitWardrobe(body,ivoryWorn){
   s.color=new T.Color().setRGB(pixels[k]/255,pixels[k+1]/255,pixels[k+2]/255,T.SRGBColorSpace);
  }
  field(body.geometry,true);
+ knitNormals(body.geometry);
+ body.geometry.setAttribute("suitRest",position.clone());
  body.material.onBeforeCompile=shader=>{
   contour(shader);
-  // Cull only fully covered lining fragments inside the suit, leaving a
-  // strip of skin behind the leg binding and the waist cutouts.
+  shadeKnit(shader,true);
+  // Bind-space coordinates keep the textile fixed through every pose.
   shader.uniforms.ivoryWorn=ivoryWorn;
-  shader.vertexShader='varying vec3 liningPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nliningPoint=position;');
-  shader.fragmentShader='uniform bool ivoryWorn; varying vec3 liningPoint;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
-   if(ivoryWorn && abs(liningPoint.x)<.21 && liningPoint.y>.926 && liningPoint.y<1.142){
-    float y=liningPoint.y;
-    float center=-.026+.086*(y-.9);
-    float angle=atan(abs(liningPoint.x),abs(liningPoint.z-center));
-    float opening=.391+6.3*(y-.925)+4.*max(0.,y-1.)+15.*max(0.,y-1.02);
-    if(liningPoint.z<center)opening+=.11;
-    if(y>1.04||angle<opening-.095+.085*smoothstep(.96,1.,y))discard;
-   }`);
+  shader.uniforms.ivoryKnit=ivoryWorn.texture;
+  shader.vertexShader='attribute vec3 suitRest; varying vec3 suitPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsuitPoint=suitRest;');
+  shader.fragmentShader='uniform bool ivoryWorn; uniform sampler2D ivoryKnit; varying vec3 suitPoint;\n'+shader.fragmentShader;
   shader.vertexShader='attribute vec4 liningTint; varying vec4 baseTint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbaseTint=liningTint;');
   shader.fragmentShader='varying vec4 baseTint;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',`#include <map_fragment>
     float replaceHem=baseTint.a;
     diffuseColor.rgb=mix(diffuseColor.rgb,baseTint.rgb,replaceHem);`)
+   .replace('#include <color_fragment>',`#include <color_fragment>
+    float suit=0.;
+    if(ivoryWorn && abs(suitPoint.x)<.21 && suitPoint.y>.875 && suitPoint.y<1.175){
+     vec3 mm=suitPoint*1000.;
+     float x=abs(mm.x);
+     float rear=1.-smoothstep(-50.,-8.,mm.z);
+     // Front and rear V3 leg curves meet at the side seam.
+     float front=875.+1.38*x-.00265*x*x;
+     float back=875.+.595*x+.00165*x*x;
+     float edge=mm.y-mix(front,back,rear);
+     float aa=max(.45,fwidth(edge)*.55);
+     suit=smoothstep(-aa,aa,edge);
+     vec2 atlas=vec2(.25+.5*step(.5,rear)+mm.x/800.,max(.012,(mm.y-881.)/720.));
+     vec3 yarn=texture2D(ivoryKnit,atlas).rgb;
+     float piping=1.-smoothstep(1.6,3.1,edge);
+     yarn=mix(yarn,vec3(.96,.91,.83),piping);
+     yarn*=1.-.115*exp(-pow(abs(edge-3.)/1.15,2.));
+     diffuseColor.rgb=mix(diffuseColor.rgb,yarn,suit);
+    }`)
    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-    roughnessFactor=mix(roughnessFactor,.82,baseTint.a);`)
+    roughnessFactor=mix(mix(roughnessFactor,.82,baseTint.a),.91,suit);`)
    .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
-    metalnessFactor*=1.-baseTint.a;`)
+    metalnessFactor*=1.-max(baseTint.a,suit);`)
    .replace('#include <normal_fragment_maps>',`vec3 clothNormal=normal;
     #include <normal_fragment_maps>
-    normal=normalize(mix(normal,clothNormal,baseTint.a));`);
+    normal=normalize(mix(normal,clothNormal,max(baseTint.a,suit)));`);
  };
  const fitted=new WeakSet(); // Sage tiers share one material.
  return parts=>{

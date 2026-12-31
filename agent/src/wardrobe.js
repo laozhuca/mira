@@ -13,7 +13,7 @@ export const garmentFiles=()=>[...PACKS.map(packUrl),...CLOTHS.map(clothUrl),wea
 
 export function wardrobe(root,nodes,load,fit,drop){
  const body=nodes.Midnight,lining=body.material.map;
- const ivoryWorn={value:false};
+ const ivoryWorn={value:false,texture:{value:null}};
  const tailor=fitWardrobe(body,ivoryWorn);
  const bind=body.geometry.attributes.position.array.slice();
  const sage={parts:root.children.filter(o=>o.name.startsWith('Wear_Sage_')),map:lining,update(){}};
@@ -73,6 +73,7 @@ export function wardrobe(root,nodes,load,fit,drop){
   for(const o of current.parts)o.visible=false;
   for(const o of next.parts){if(o.parent!==root)root.add(o);o.visible=true}
   ivoryWorn.value=key==='ivory';
+  ivoryWorn.texture.value=next.weave??null;
   body.material.map=next.map;
   current=next;
   putAway(key);

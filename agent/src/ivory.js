@@ -15,6 +15,40 @@ function surface(y,a){
  r+=.28*sin(y*.29+2*sin(a*2)+.8*cos(y*.15))*exp(-(((y-1160)/50)**2))+.36*cos(y*.29+4*a)*exp(-(((y-1360)/34)**2));
  return [r*sin(a),y,sample(0)+r*cos(a)];
 }
+// Share a smooth normal field across the two materials. This keeps the
+// original swimsuit ridges out of the lighting without moving the skin.
+export function knitNormals(g){
+ const p=g.attributes.position,data=new Float32Array(4*p.count);
+ const at=(y,a)=>new T.Vector3(...surface(y,a));
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i)*1000,y=p.getY(i)*1000,z=p.getZ(i)*1000;
+  if(y<910||y>1190||abs(x)>210)continue;
+  const center=y<1040?-26+.086*(y-900):-14+.1875*(y-1040);
+  const angle=Math.atan2(x,z-center);
+  const edge=875+lerp(.595*abs(x)+.00165*x*x,1.38*abs(x)-.00265*x*x,smoothstep(z,-50,-8));
+  const mix=smoothstep(y,edge,edge+14)*smoothstep(y,910,965)*(1-smoothstep(y,1155,1190));
+  if(!mix)continue;
+  const n=new T.Vector3();
+  for(const offset of [-.14,0,.14]){
+   const a=angle+offset;
+   const wrap=v=>Math.atan2(sin(v),cos(v));
+   const across=at(y,wrap(a+.18)).sub(at(y,wrap(a-.18)));
+   const along=at(y+55,wrap(a)).sub(at(y-55,wrap(a)));
+   n.add(across.cross(along).normalize());
+  }
+  n.normalize();
+  const front=1-smoothstep(abs(angle),.5,1.42);
+  n.y=lerp(n.y,(y-1110)*.00165,front*(1-smoothstep(y,1080,1155)));
+  n.normalize().toArray(data,4*i);data[4*i+3]=mix;
+ }
+ g.setAttribute('knitNormal',new T.BufferAttribute(data,4));
+}
+export function shadeKnit(shader,body=false){
+ const marker=body?'objectNormal=normalize(objectNormal+hemNormal);':'#include <beginnormal_vertex>';
+ shader.vertexShader='attribute vec4 knitNormal;\n'+(body?'uniform bool ivoryWorn;\n':'')+
+  shader.vertexShader.replace(marker,marker+'\n'+(body?'if(ivoryWorn) ':'')+
+   'objectNormal=normalize(mix(objectNormal,knitNormal.xyz,knitNormal.w));');
+}
 // A repeating knitted herringbone with a finer yarn running across each rib.
 function knit(){
  const data=new Uint8Array(256*256*4);
@@ -110,58 +144,41 @@ export async function ivory(body,bind,map){
   });
  }
  const fabric=new T.MeshStandardMaterial({color:0xffffff,roughness:.91,side:T.DoubleSide,bumpMap:knit(),bumpScale:.19});
- const panel=fabric.clone();panel.map=weave;
+ const panel=fabric.clone();panel.map=weave;panel.onBeforeCompile=shader=>shadeKnit(shader);
  const trim=new T.MeshStandardMaterial({color:0xfff6e5,roughness:.77});
  function cord(points,r,mat=trim){
   const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
   attach(new T.TubeGeometry(path,Math.min(112,points.length*6),r,7),mat);
  }
  const edges=[],collars=[];
- // Roll the lower panels underneath in a single U, sharing both end rows.
- const bottom=new T.PlaneGeometry(1,1,84,36),bp=bottom.attributes.position;
- for(let j=0;j<=36;j++)for(let i=0;i<=84;i++){
-  const u=i/42-1,t=j/36,b=sin(PI*t),k=j*85+i;
-  bp.setXYZ(k,u*(21+14*t-15*b),900-11*b,29-135*t-(1-t)*u*u-14*abs(u)*t);
-  bottom.attributes.uv.setXY(k,u,t*5);
- }
- bottom.computeVertexNormals();attach(bottom,fabric);
+ // The lower suit shares the animated skin surface (wardrobe-fit.js).
+ // Fade the last few millimetres of ease into it below the waist.
+ const firstRow=36;
  for(const back of [false,true]){
   const pos=[],uv=[],atlas=[],idx=[],left=[],right=[],neck=[];
   const rows=130,cols=84;
-  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+  for(let j=firstRow;j<=rows;j++)for(let i=0;i<=cols;i++){
    const u=i*2/cols-1,t=j/rows;
    // Character-v3 front and back silhouettes in Mira bind-space millimetres.
    const high=back?1526+37*u**4:1542-9*u+20*u**4;
    const y=900+t*660+(high-1560)*smoothstep(t,.83,1);
-   const leg=back
-    ? curve(y,900,.34,920,.52,940,.655,960,.75,980,.89,1000,1.04,1020,1.26,1037,PI/2)
-    : curve(y,900,.26,920,.354,940,.53,960,.65,980,.765,1000,.903,1020,1.117,1037,PI/2);
    const waist=Math.sqrt(Math.max(0,1-((y-1243)/62)**2));
    const arm=curve(y,900,PI/2,1410,PI/2,1440,1.225,1495,1.118,1568,1.11);
-   const a=u*Math.min(leg,arm,PI/2-waist*(back?.585:.495));
+   const a=u*Math.min(arm,PI/2-waist*(back?.585:.495));
    const pt=surface(y,back?Math.sign(a||1)*(PI-abs(a)):a);
-   if(y<993){
-    const f=smoothstep(y,930,982);
-    pt[0]=lerp((back?35+1.34*(y-900):21+.735*(y-900))*u,pt[0],f);
-    pt[2]=lerp(back
-     ? curve(y,900,-106,920,-122,945,-132,975,-136,995,-137)-(14+2*smoothstep(y,900,920))*abs(u)
-     : curve(y,900,29,915,46,930,57,950,69,970,76,995,83)-u*u*(1+.19*(y-900)),pt[2],f);
-   }
-   // Pull the inner leg binding into the shallow crease at the thigh.
-   if(!back&&y<995){
-    const edgeDepth=curve(y,900,28,915,44,925,47,940,51,955,56,970,61,985,65,995,68);
-    pt[2]=lerp(pt[2],edgeDepth,smoothstep(abs(u),.66,1)*(1-smoothstep(y,970,995)));
-   }
+   const inset=15*(1-smoothstep(y,1082,1165));
+   pt[0]-=inset*sin(a);
+   pt[2]+=(back?1:-1)*inset*cos(a);
    atlas.push((back?.75:.25)+pt[0]/800,(y-881)/720);
    pos.push(...pt);uv.push((pt[0]*.78+32*a)/33,y/34);
    if(!i)left.push(pt);if(i===cols)right.push(pt);if(j===rows)neck.push(pt);
-   const k=j*(cols+1)+i,l=k+cols+1;
-   if(i<cols&&j<rows)idx.push(k,k+1,l,l,k+1,l+1);
+   const k=(j-firstRow)*(cols+1)+i,l=k+cols+1;
+   if(i<cols&&j<rows){if(back)idx.push(k,l,k+1,l,l+1,k+1);else idx.push(k,k+1,l,l,k+1,l+1)}
   }
   const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('uv1',new T.Float32BufferAttribute(atlas,2));g.setIndex(idx);g.computeVertexNormals();attach(g,panel,cols+1);
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('uv1',new T.Float32BufferAttribute(atlas,2));g.setIndex(idx);g.computeVertexNormals();attach(g,panel,cols+1);knitNormals(g);
   for(const side of [left,right]){
-   cord(side.slice(0,28),1.0);cord(side.slice(55,81),1.7);cord(side.slice(101),1.7);
+   cord(side.slice(55-firstRow,81-firstRow),1.7);cord(side.slice(101-firstRow),1.7);
   }
   collars.push(neck);cord(neck,1.8);edges.push([left.at(-1),right.at(-1)]);
  }
@@ -198,5 +215,5 @@ export async function ivory(body,bind,map){
  for(let i=0;i<count;i++){ids[4*i]=wrist;weights[4*i]=1}
  bracelet.setAttribute('skinIndex',new T.Uint16BufferAttribute(ids,4));bracelet.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
  const bangle=new T.SkinnedMesh(bracelet,gold);bangle.bind(body.skeleton,body.bindMatrix);bangle.visible=false;bangle.frustumCulled=false;parts.push(bangle);
- return {map,parts,update:()=>{for(const run of updates)run()}};
+ return {map,parts,weave,update:()=>{for(const run of updates)run()}};
 }
