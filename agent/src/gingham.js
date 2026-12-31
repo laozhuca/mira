@@ -1,3 +1,4 @@
+import { contour } from './gingham-fit.js';
 import * as T from 'three';
 
 const {sin}=Math;
@@ -27,9 +28,9 @@ function print(mesh,top){
 
   // Dip the front band and taper into the hip ties. Keep the back higher.
   const front=T.MathUtils.smoothstep(z,-.075,.008);
-  const waist=1.112-.091*front*(1-Math.min(1,(x/.171)**2)*.75);
-  const leg=.861+(.79+.39*front)*x;
-  colors.push(top ? (trim?1:0) : Math.max(y-waist,Math.min(waist-.021,leg)-y)*100);
+  const waist=1.047-.049*front+(.041+.045*front)*Math.min(1,(x/.17)**2.5);
+  const leg=.855+(1.00+.45*front)*x;
+  colors.push(top ? (trim?1:0) : Math.max(y-waist,Math.min(waist-.012,leg)-y)*100);
  }
  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  g.setAttribute('lace',new T.Float32BufferAttribute(colors,1));
@@ -37,6 +38,7 @@ function print(mesh,top){
  const mat=mesh.material=new T.MeshStandardMaterial({map:cloth(),side:T.DoubleSide,vertexColors:true,roughness:.93});
  mat.customProgramCacheKey=()=>top?'ginghamTop':'ginghamBottom';
  mat.onBeforeCompile=shader=>{
+  if(!top)contour(shader);
   shader.vertexShader='attribute float lace; varying float edging;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n edging=lace;');
   shader.fragmentShader='varying float edging;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
    ${top?'':'if(edging>0.)discard;'}
