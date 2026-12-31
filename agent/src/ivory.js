@@ -7,10 +7,10 @@ function curve(x,...p){
 }
 function surface(y,a){
  const t=Math.min(135.999,Math.max(0,(y-900)/5)),i=Math.floor(t);
- const sample=j=>lerp(rings[i][j],rings[i+1][j],t-i)/2;
+ const sample=j=>lerp(rings[i][j],rings[i+1][j],t-i)/10;
  const v=Math.min(63.999,abs(a)*64/PI),k=Math.floor(v);
  let r=lerp(sample(k+1),sample(k+2),v-k);
- r+=.68*sin(y*.29+2*sin(a*2)+.8*cos(y*.15))*exp(-(((y-1160)/50)**2))+.95*cos(y*.29+4*a)*exp(-(((y-1360)/34)**2));
+ r+=.28*sin(y*.29+2*sin(a*2)+.8*cos(y*.15))*exp(-(((y-1160)/50)**2))+.36*cos(y*.29+4*a)*exp(-(((y-1360)/34)**2));
  return [r*sin(a),y,sample(0)+r*cos(a)];
 }
 // A repeating knitted herringbone with a finer yarn running across each rib.
@@ -37,7 +37,7 @@ export function ivory(body,bind,map){
   cells.get(id).push([x,y,z,i/3]);
  }
  // Average nearby bone weights and follow the same sparse body shape changes.
- function attach(g,m){
+ function attach(g,m,stride=0){
   const p=g.attributes.position,N=p.count,J=new Uint16Array(N*4),W=new Float32Array(N*4);
   const links=new Uint16Array(N*6),factors=new Float32Array(N*6);
   for(let i=0;i<N;i++){
@@ -55,7 +55,7 @@ export function ivory(body,bind,map){
    if(!near.length)throw Error('Ivory fit '+[x,y,z]);
    const weights=new Map();let sum=0;
    for(const [k,[d,j]] of near.entries()){
-    const w=1/(90+d);sum+=w;links[6*i+k]=j;factors[6*i+k]=w;
+    const w=1/(36+d);sum+=w;links[6*i+k]=j;factors[6*i+k]=w;
     for(let l=0;l<4;l++){
      const bone=attr.skinIndex.getComponent(j,l);
      weights.set(bone,(weights.get(bone)||0)+w*attr.skinWeight.getComponent(j,l));
@@ -69,13 +69,28 @@ export function ivory(body,bind,map){
   g.setAttribute('skinIndex',new T.Uint16BufferAttribute(J,4));g.setAttribute('skinWeight',new T.Float32BufferAttribute(W,4));
   const mesh=new T.SkinnedMesh(g,m);mesh.bind(body.skeleton,body.bindMatrix);
   mesh.visible=false;mesh.castShadow=true;mesh.frustumCulled=false;parts.push(mesh);
-  const base=p.array.slice();
+  const base=p.array.slice(),dst=stride?new Float32Array(base.length):p.array;
+  // Share the stretch across adjacent stitches. Keep the boundary fixed
+  // to its skin anchors so the piping and front/back seams stay aligned.
+  const targets=stride?g.attributes.normal.array.slice():null;
   updates.push(()=>{
    const now=attr.position.array;
    for(let i=0;i<N;i++)for(let c=0;c<3;c++){
     let v=base[3*i+c];
-    for(let k=6*i;k<6*i+6;k++){const j=links[k]*3+c;v+=factors[k]*(now[j]-bind[j])}
-    p.array[3*i+c]=v;
+    for(let k=6*i;k<6*i+6;k++){const j=links[k]*3+c;v+=factors[k]*(now[j]-bind[j]+attr.hemOffset.array[j]*.8)}
+    dst[3*i+c]=v;
+   }
+   if(stride){
+    p.array.set(dst);
+    const step=stride*3;
+    const lap=(a,i)=>a[i-3]+a[i+3]+a[i-step]+a[i+step]-4*a[i];
+    for(let i=step;i<dst.length-step;i++){
+     if(i%step<3||i%step>=step-3)continue;
+     p.array[i]+=.19*(lap(dst,i)-lap(base,i));
+    }
+    g.computeVertexNormals();
+    const n=g.attributes.normal.array;
+    for(let i=0;i<n.length;i++)n[i]=lerp(targets[i],n[i],.38);
    }
    p.needsUpdate=true;
   });
@@ -91,7 +106,7 @@ export function ivory(body,bind,map){
  const bottom=new T.PlaneGeometry(1,1,84,36),bp=bottom.attributes.position;
  for(let j=0;j<=36;j++)for(let i=0;i<=84;i++){
   const u=i/42-1,t=j/36,b=sin(PI*t),k=j*85+i;
-  bp.setXYZ(k,u*(31-13*b),900-20*b,43-154*t-4*u*u*t);
+  bp.setXYZ(k,u*(31-15*b),900-20*b,42-169*t-6*u*u*t);
   bottom.attributes.uv.setXY(k,u,t*5);
  }
  bottom.computeVertexNormals();attach(bottom,fabric);
@@ -110,7 +125,7 @@ export function ivory(body,bind,map){
    if(y<970){
     const f=smoothstep(y,928,970);
     pt[0]=lerp((31+.81*(y-900))*u,pt[0],f);
-    pt[2]=lerp(back?-111-.65*(y-900)-4*u*u:43+.59*(y-900)-u*u*(y-900)*.08,pt[2],f);
+    pt[2]=lerp(back?-127-.36*(y-900)-6*u*u:42+.555*(y-900)-u*u*(y-900)*.08,pt[2],f);
    }
    pos.push(...pt);uv.push((pt[0]*.78+32*a)/33,y/34);
    if(!i)left.push(pt);if(i===cols)right.push(pt);if(j===rows)neck.push(pt);
@@ -118,7 +133,7 @@ export function ivory(body,bind,map){
    if(i<cols&&j<rows)idx.push(k,k+1,l,l,k+1,l+1);
   }
   const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();attach(g,fabric);
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();attach(g,fabric,cols+1);
   for(const side of [left,right]){
    cord(side.slice(0,28),1.6);cord(side.slice(50,76),1.7);cord(side.slice(101),1.7);
   }
