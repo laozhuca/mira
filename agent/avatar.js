@@ -12,7 +12,7 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=39';
+import { loadRig } from './rig.js?v=40';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
@@ -382,6 +382,7 @@ export class Avatar {
     if (this.home) { view.yaw *= Math.exp(-dt * 3); view.tilt *= Math.exp(-dt * 3); }
     const rest = this.restHands(t, goal.idleWeight || 0);
     pose.frameDelta = dt;
+    pose.fingerLife = this.reducedMotion.matches ? 0 : 1;
     pose.followAmount = 1 - rest;
     if (rest > 0) {
       pose.restAmount = rest;

@@ -1,6 +1,7 @@
 import {secondary} from './secondary.js';
 import {giveWay} from './hair-touch.js';
 import {handDetail} from './hand-detail.js';
+import {relax} from './relax.js';
 import { wardrobe, packUrl, garmentFiles } from './wardrobe.js';
 import { load, save } from './store.js';
 import { motion } from './motion.js';
@@ -134,6 +135,7 @@ export async function loadRig(canvas,progress){
  const follow=secondary(nodes),yieldHair=giveWay([nodes.Hair,nodes.Hair_Crown]);
  const performanceRig=motion(nodes,period);
  const {sample,mix,clips}=performanceRig;
+ const loosen=hands&&relax(nodes,hands.meta,performanceRig.rest);
  let frames=0,lastLight=-1,lastRoom=null,session=null,visitor=null;
  const spot=new T.Vector3(); // where she stands
  function render(pose,body){
@@ -142,6 +144,7 @@ export async function loadRig(canvas,progress){
   for(const apply of tracks)apply(t,walk);
   const away=performanceRig.apply(body,root);
   if(pose.wrists){moveWrists(pose.wrists);if(walk<1)fingers?.(pose.wrists,(1-walk)*(pose.restAmount??1))}
+  loosen?.(pose.frameDelta??0,1-walk,pose.fingerLife);
   const center=nodes.mixamorigHips.position.clone().applyQuaternion(root.quaternion);spot.copy(center);
   above.position.set(center.x-.9,6,center.z-1.5);above.target.position.set(center.x,.4,center.z);
   floor.position.set(center.x,rooms.ground+.002,center.z);for(const c of contact)c.position.y=rooms.ground+.003;

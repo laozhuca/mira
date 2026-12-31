@@ -58,5 +58,6 @@ export function motion(nodes,period){
   root.position.set(0,0,0);
   return 1-ease((u+.4)/1.05);
  }
- return {apply,sample,clips,mix:(a,b,w)=>({entry:b.entry,pose:blend(a.pose,b.pose,w),hair:share(a.hair,b.hair,w)})};
+ const rest=Object.fromEntries(bones.map((b,j)=>[b.name,new T.Quaternion().fromArray(idle,3+j*4)]));
+ return {apply,sample,clips,rest,mix:(a,b,w)=>({entry:b.entry,pose:blend(a.pose,b.pose,w),hair:share(a.hair,b.hair,w)})};
 }
