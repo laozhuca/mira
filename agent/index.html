@@ -10,7 +10,7 @@
   <link rel="icon" href="icon-512.png" sizes="512x512" type="image/png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <meta name="theme-color" content="#ff4f86" />
-  <link rel="stylesheet" href="style.css?v=19" />
+  <link rel="stylesheet" href="style.css?v=20" />
 </head>
 <body>
   <img id="bg" class="bg" src="bg/room-night.jpg" alt="" aria-hidden="true" />
@@ -56,6 +56,9 @@
         <button id="signin" type="button" hidden title="Sign in with Google so Mira remembers you on every device">Sign in</button>
         <button id="forget" type="button" title="Forget your chats with Mira">Forget me</button>
         <span id="status" class="status idle">idle</span>
+        <button id="fold" type="button" title="Hide the conversation" aria-label="Hide the conversation" aria-expanded="true" aria-controls="panel">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
       </span>
     </header>
 
@@ -108,6 +111,6 @@
     <form method="dialog"><button>OK</button></form>
   </dialog>
 
-  <script type="module" src="app.js?v=78"></script>
+  <script type="module" src="app.js?v=79"></script>
 </body>
 </html>
