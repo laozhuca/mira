@@ -146,8 +146,18 @@ export async function loadRig(canvas,progress){
   jaw.quaternion.setFromAxisAngle(axis,(pose['Jaw Open']||0)*Math.PI/15);
   // A smile stretches the lips, and so do "ee" and "f": share that, or the lips tear there.
   const ee=pose['Pose Ee']||0,fv=pose['Pose F V']||0,wide=Math.min(1,.65*(pose['Pose Smile']||0)+.9*(pose['Pose Grin']||0));
+  // Opposite gaze shapes encode the same arc. Quadratic weights retain
+  // its depth when looking past a single authored key, including glints.
+  const x=(pose["Gaze Right"]||0)-(pose["Gaze Left"]||0);
+  const y=(pose["Gaze Up"]||0)-(pose["Gaze Down"]||0);
+  const limit=Math.max(1,Math.hypot(x/1.55,y/1.45));
+  const gaze={};
+  for(const [a,b,v] of [["Right","Left",x/limit],["Up","Down",y/limit]]){
+   gaze["Gaze "+a]=v*(v+1)/2;
+   gaze["Gaze "+b]=v*(v-1)/2;
+  }
   for(const [mesh,pairs] of face)for(const [name,index] of pairs){
-   let value=pose[name]||0;
+   let value=gaze[name]??pose[name]??0;
    if(GIVE[name])value*=1-pose.speechMix*Math.min(.8,GIVE[name]+.45*(pose['Pose Oh']||0)+.3*ee+.6*fv);
    if(name==='Pose Ee')value*=1-wide*pose.speechMix;
    if(name==='Pose F V')value*=1-.5*wide*pose.speechMix;
