@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=48';
+import { Avatar } from './avatar.js?v=49';
 
 const $ = (id) => document.getElementById(id);
 const log = $('log'), statusEl = $('status'), micBtn = $('mic'), interimEl = $('interim');
@@ -46,7 +46,7 @@ function waiting(kind, label, vrOnly = false) {
   return () => { clearTimeout(wait.timer); if (waits.get(kind) === wait) { waits.delete(kind); showWaits(); } };
 }
 // Wardrobe is local to this browser. Let speech and animation run during loading.
-const outfits = {sage:'Sage Étoile',riviera:'Riviera Stripes',amber:'Honey Linen',vamp:'Vamp Noir',cocoa:'Cocoa Crochet'};
+const outfits = {sage:'Sage Étoile',riviera:'Riviera Stripes',amber:'Honey Linen',vamp:'Vamp Noir',cocoa:'Cocoa Crochet',gingham:'Cherry Gingham'};
 const wardrobeKey = 'mira-agent-outfit', choices = new Map();
 let wearing = 'sage', selection = 0;
 async function dress(key) {

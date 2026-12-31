@@ -1,3 +1,4 @@
+import { gingham } from './gingham.js';
 import * as T from 'three';
 import { load as stored } from './store.js';
 
@@ -23,8 +24,8 @@ export function wardrobe(root,nodes,load,fit,drop){
   return textures.get(id);
  }
  async function prepare(key){
-  const [{file,update},map]=await Promise.all([load(key),fabric(['vamp','amber'].includes(key)?'sand':'swim')]);
-  const parts=file.scene.children.filter(o=>o.isSkinnedMesh);
+  const [{file,update},map]=await Promise.all([load(key==='gingham'?'cocoa':key),fabric(['vamp','amber'].includes(key)?'sand':'swim')]);
+  const parts=file.scene.children.filter(o=>o.isSkinnedMesh&&(key!=="gingham"||!/(Crochet|Ties)$/.test(o.name)));
   if(!parts.length)throw Error('Missing garment');
   for(const o of parts){
    if(o.skeleton.bones.some((b,i)=>b.name!==body.skeleton.bones[i]?.name))throw Error('Skeleton mismatch');
@@ -34,7 +35,8 @@ export function wardrobe(root,nodes,load,fit,drop){
    const swing=/^Wear_Cocoa_(Gold|Pearls|Ties)$/.test(o.name);
    o.morphTargetInfluences=(swing?nodes.Wear_Sage_Tier1:body).morphTargetInfluences;
   }
-  return {parts,map,update};
+  const ties=key==='gingham'?gingham(parts,body):null;
+  return {parts,map,update:ties?()=>{update();ties()}:update};
  }
  // Only what she wears stays in memory (and her first dress, which comes with her model): a headset can't hold it all.
  function putAway(worn){
@@ -54,7 +56,7 @@ export function wardrobe(root,nodes,load,fit,drop){
   if(current!==sage)for(const o of sage.parts){o.geometry.dispose();for(const t of Object.values(o.material))if(t?.isTexture&&t!==lining)t.dispose()}
  }
  async function wear(key){
-  if(!['sage','amber','cocoa','riviera','vamp'].includes(key))throw Error('Unknown look');
+  if(!['sage','amber','cocoa','riviera','vamp','gingham'].includes(key))throw Error('Unknown look');
   const id=++request;
   if(!looks.has(key))looks.set(key,prepare(key).catch(e=>{looks.delete(key);throw e}));
   const next=await looks.get(key);
