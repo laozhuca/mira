@@ -113,7 +113,7 @@ export function fitWardrobe(body,ivoryWorn){
  body.geometry.setAttribute("suitRest",position.clone());
  body.material.onBeforeCompile=shader=>{
   contour(shader);
-  shadeKnit(shader,true);
+  shadeKnit(shader);
   // Bind-space coordinates keep the textile fixed through every pose.
   shader.uniforms.ivoryWorn=ivoryWorn;
   shader.uniforms.ivoryKnit=ivoryWorn.texture;
@@ -126,7 +126,7 @@ export function fitWardrobe(body,ivoryWorn){
     diffuseColor.rgb=mix(diffuseColor.rgb,baseTint.rgb,replaceHem);`)
    .replace('#include <color_fragment>',`#include <color_fragment>
     float suit=0.;
-    if(ivoryWorn && abs(suitPoint.x)<.21 && suitPoint.y>.875 && suitPoint.y<1.175){
+    if(ivoryWorn && abs(suitPoint.x)<.21 && suitPoint.y>.875 && suitPoint.y<1.61){
      vec3 mm=suitPoint*1000.;
      float x=abs(mm.x);
      float rear=1.-smoothstep(-50.,-8.,mm.z);
@@ -134,6 +134,28 @@ export function fitWardrobe(body,ivoryWorn){
      float front=875.+1.38*x-.00265*x*x;
      float back=875.+.595*x+.00165*x*x;
      float edge=mm.y-mix(front,back,rear);
+     // Use the same rest surface across the ribs, armholes and shoulder.
+     if(mm.y>1140.){
+      float height=mm.y;
+      float side=mix(12.,-55.,smoothstep(1230.,1525.,height));
+      float az=abs(mm.z-side);
+      float cut=length(vec2(az/57.,(height-1243.)/62.));
+      edge=min(edge,(cut-1.)*57.);
+      float tied=step(0.,mm.x);
+      float width=mix(133.,124.,tied);
+      // Ease from the underarm curve into the outside edge of each strap.
+      float arm=mix(157.,width,smoothstep(1390.,1552.,height));
+      float scoop=1404.+.009*az*az-height;
+      float opening=mix(scoop,arm-x,smoothstep(1400.,1510.,height));
+      edge=min(edge,min(arm-x,opening));
+      float neck=mix(1541.-.068*mm.x,1524.,1.-smoothstep(-85.,-38.,mm.z));
+      float inside=mix(103.,115.,tied);
+      float rim=neck-height+16.*pow(clamp(x/inside,0.,1.),3.);
+      float strap=x-inside;
+      float h=max(16.-abs(rim-strap),0.);
+      edge=min(edge,max(rim,strap)+h*h/64.);
+      rear=1.-smoothstep(-75.,-35.,mm.z);
+     }
      float aa=max(.45,fwidth(edge)*.55);
      suit=smoothstep(-aa,aa,edge);
      vec2 atlas=vec2(.25+.5*step(.5,rear)+mm.x/800.,max(.012,(mm.y-881.)/720.));
