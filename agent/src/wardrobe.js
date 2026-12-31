@@ -1,3 +1,4 @@
+import { ivory } from './ivory.js';
 import { fitWardrobe } from './wardrobe-fit.js';
 import { gingham } from './gingham.js';
 import * as T from 'three';
@@ -38,6 +39,7 @@ function secondSkin(body,bytes){
 export function wardrobe(root,nodes,load,fit,drop){
  const body=nodes.Midnight,lining=body.material.map;
  const tailor=fitWardrobe(body);
+ const bind=body.geometry.attributes.position.array.slice();
  const sage={parts:root.children.filter(o=>o.name.startsWith('Wear_Sage_')),map:lining,update(){}};
  tailor(sage.parts);
  const looks=new Map([['sage',Promise.resolve(sage)]]),textures=new Map();
@@ -52,6 +54,7 @@ export function wardrobe(root,nodes,load,fit,drop){
   return textures.get(id);
  }
  async function prepare(key){
+  if(key==='ivory')return ivory(body,bind,await fabric('sand'));
   // Her yoga top and leggings fit like a second skin: they are painted on the body itself
   // (src/yogawear.py), and smooth the shape sculpted beneath the dresses while she wears them.
   if(key==='yoga'){
@@ -91,7 +94,7 @@ export function wardrobe(root,nodes,load,fit,drop){
   if(current!==sage)for(const o of sage.parts){o.geometry.dispose();for(const t of Object.values(o.material))if(t?.isTexture&&t!==lining)t.dispose()}
  }
  async function wear(key){
-  if(!['sage','amber','cocoa','riviera','vamp','gingham','yoga'].includes(key))throw Error('Unknown look');
+  if(!['sage','amber','cocoa','riviera','vamp','gingham','ivory','yoga'].includes(key))throw Error('Unknown look');
   const id=++request;
   if(!looks.has(key))looks.set(key,prepare(key).catch(e=>{looks.delete(key);throw e}));
   const next=await looks.get(key);
