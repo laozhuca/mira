@@ -1,3 +1,4 @@
+import {secondary} from './secondary.js';
 import {handDetail} from './hand-detail.js';
 import { wardrobe, packUrl, garmentFiles } from './wardrobe.js';
 import { load, save } from './store.js';
@@ -126,6 +127,7 @@ export async function loadRig(canvas,progress){
   fingers=handDetail(mesh,nodes,hands.meta);
  }
  const clothes=wardrobe(root,nodes,key=>model(()=>{},packUrl(key)),joints.fit,joints.drop);
+ const follow=secondary(nodes);
  const performanceRig=motion(nodes,period);
  const {sample,mix,clips}=performanceRig;
  let frames=0,lastLight=-1,lastRoom=null,session=null,visitor=null;
@@ -135,7 +137,7 @@ export async function loadRig(canvas,progress){
   for(const [bone,rot] of base)bone.quaternion.copy(rot);
   for(const apply of tracks)apply(t,walk);
   const away=performanceRig.apply(body,root);
-  if(pose.wrists){moveWrists(pose.wrists);if(walk<1)fingers?.(pose.wrists,1-walk)}
+  if(pose.wrists){moveWrists(pose.wrists);if(walk<1)fingers?.(pose.wrists,(1-walk)*(pose.restAmount??1))}
   const center=nodes.mixamorigHips.position.clone().applyQuaternion(root.quaternion);spot.copy(center);
   above.position.set(center.x-.9,6,center.z-1.5);above.target.position.set(center.x,.4,center.z);
   floor.position.set(center.x,rooms.ground+.002,center.z);for(const c of contact)c.position.y=rooms.ground+.003;
@@ -151,10 +153,13 @@ export async function loadRig(canvas,progress){
    if(name==='Pose F V')value*=1-.5*wide*pose.speechMix;
    mesh.morphTargetInfluences[index]=value;
   }
-  update();clothes.update();
+  const amount=(1-walk)*(pose.followAmount??0);
+  if(!amount){update();clothes.update()}
   root.updateMatrixWorld(true);
   const sole=lowest();
   if(Number.isFinite(sole)){root.position.y=rooms.ground-PRESS-sole;root.updateMatrixWorld(true)}
+  follow(pose.frameDelta??0,amount);
+  if(amount){update();clothes.update()}
   joints.update();
   ['Left','Right'].forEach((side,i)=>{
    nodes['mixamorig'+side+'ToeBase'].getWorldPosition(vec);
