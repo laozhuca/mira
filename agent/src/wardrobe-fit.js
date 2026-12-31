@@ -110,6 +110,43 @@ export function fitWardrobe(body,ivoryWorn){
  }
  field(body.geometry,true);
  knitNormals(body.geometry);
+ // The old halter is embossed in Midnight's mesh. Fit a local tangent
+ // plane from skin on both sides, in a frame facing up and forward.
+ function flattenHalter(){
+  const {hemOffset,hemNormal,liningTint,knitNormal}=body.geometry.attributes;
+  const band=[],skin=[],smooth=T.MathUtils.smoothstep;
+  for(let i=0;i<position.count;i++){
+   const x=position.getX(i)*1000,y=position.getY(i)*1000,z=position.getZ(i)*1000;
+   const t=y-z,h=y+z;
+   if(t<1380||t>1730||h<1495||h>1630||Math.abs(x)>150)continue;
+   const center=t<1490?96:96-.205*(t-1490);
+   const d=Math.abs(Math.abs(x)-center);
+   if(d>13 && normal.getY(i)+normal.getZ(i)>.55)skin.push({x,t,h});
+   const w=(1-smooth(d,10,24))*smooth(t,1420,1475)*(1-smooth(t,1640,1690));
+   if(w)band.push({i,x,t,h,w});
+  }
+  for(const {i,x,t,h,w} of band){
+   let a=0,b=0,c=0,e=0,f=0,g=0,r=0,s=0,u=0;
+   for(const p of skin){
+    const dx=p.x-x,dt=p.t-t,dh=p.h-h;
+    const dist=dx*dx+.5*dt*dt;
+    if(dist>2400||Math.abs(dh)>45)continue;
+    const k=Math.exp(-dist/360);
+    a+=k;b+=k*dx;c+=k*dt;e+=k*dx*dx;f+=k*dx*dt;g+=k*dt*dt;
+    r+=k*dh;s+=k*dx*dh;u+=k*dt*dh;
+   }
+   if(a<.01)continue;
+   e+=a*8-b*b/a;g+=a*8-c*c/a;f-=b*c/a;s-=r*b/a;u-=r*c/a;
+   const det=e*g-f*f,dx=(s*g-u*f)/det,dt=(u*e-s*f)/det;
+   const shift=w*T.MathUtils.clamp((r-b*dx-c*dt)/a,-24,12)/2000;
+   hemOffset.setXYZ(i,0,shift,shift);
+   const n=new T.Vector3(-dx,1-dt,1+dt).normalize();
+   n.sub(vec(normal,i)).multiplyScalar(w).toArray(hemNormal.array,3*i);
+   knitNormal.setW(i,knitNormal.getW(i)*(1-w));
+   liningTint.setXYZW(i,.525,.346,.302,w);
+  }
+ }
+ flattenHalter();
  body.geometry.setAttribute("suitRest",position.clone());
  body.material.onBeforeCompile=shader=>{
   contour(shader);
@@ -117,7 +154,7 @@ export function fitWardrobe(body,ivoryWorn){
   // Bind-space coordinates keep the textile fixed through every pose.
   shader.uniforms.ivoryWorn=ivoryWorn;
   shader.uniforms.ivoryKnit=ivoryWorn.texture;
-  shader.vertexShader='attribute vec3 suitRest; varying vec3 suitPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsuitPoint=suitRest;');
+  shader.vertexShader='attribute vec3 suitRest; varying vec3 suitPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsuitPoint=suitRest+(suitRest.y>1.4?hemOffset:vec3(0.));');
   shader.fragmentShader='uniform bool ivoryWorn; uniform sampler2D ivoryKnit; varying vec3 suitPoint;\n'+shader.fragmentShader;
   shader.vertexShader='attribute vec4 liningTint; varying vec4 baseTint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbaseTint=liningTint;');
   shader.fragmentShader='varying vec4 baseTint;\n'+shader.fragmentShader
