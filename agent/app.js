@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=52';
+import { Avatar } from './avatar.js?v=53';
 
 const $ = (id) => document.getElementById(id);
 const log = $('log'), statusEl = $('status'), micBtn = $('mic'), interimEl = $('interim');
@@ -75,6 +75,29 @@ for (const [key,label] of Object.entries(outfits)) {
   img.alt='';img.src='wardrobe/'+key+'.webp';b.append(img,document.createTextNode(label));
   b.onclick=()=>dress(key);choices.set(key,b);$('look-list').append(b);
 }
+// Yoga: she changes into her top and leggings, does the sequence, and changes back.
+// Choosing other clothes meanwhile wins over changing back.
+async function yoga() {
+  if (avatar.inYoga) { avatar.stopYoga(); return; }
+  if ($('yoga').disabled || !avatar.arrived) return;
+  const b = $('yoga'), before = wearing, request = ++selection;
+  const done = waiting('yoga', 'Getting ready for yoga…');
+  b.disabled = true;
+  let changed = false;
+  try {
+    if (!$('looks').hidden) showLooks(false);
+    await avatar.rig.yoga();
+    changed = await avatar.rig.wear('yoga');
+    done(); b.disabled = false;
+    b.setAttribute('aria-pressed', 'true'); b.title = 'Stop yoga';
+    await avatar.yoga();
+  } catch (e) { console.error(e); addMsg('error', 'Mira couldn’t get ready for yoga. Please try again.'); }
+  finally {
+    done(); b.disabled = false; b.setAttribute('aria-pressed', 'false'); b.title = 'Yoga';
+    if (changed && selection === request) await avatar.rig.wear(before).catch(console.error);
+  }
+}
+$('yoga').onclick = yoga;
 function showLooks(open) {
   $('looks').hidden=!open;
   $('wardrobe').setAttribute('aria-expanded',String(open));
@@ -173,6 +196,7 @@ setInterval(showBackground, 60000);
 const vrMenu = [
   { label: 'Room', icon: '🏠', items: SCENES.map((name, n) => ({ label: { room: 'Living room' }[name] || name[0].toUpperCase() + name.slice(1), image: `bg/small/${name}.jpg`, pick: () => setScene(n), on: () => scene === n })) },
   { label: 'Clothes', icon: '👗', items: Object.entries(outfits).map(([key, label]) => ({ label, image: `wardrobe/${key}.webp`, pick: () => dress(key), on: () => wearing === key })) },
+  { label: 'Yoga', icon: '🧘', pick: yoga, on: () => avatar.inYoga },
 ];
 async function showVR() {
   if (!avatar.canVR()) return;

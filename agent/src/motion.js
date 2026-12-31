@@ -9,9 +9,10 @@ const stride=3+4*data.bones.length;
 const decode=source=>new Int16Array(gunzipSync(Uint8Array.from(atob(source.data),c=>c.charCodeAt(0))).buffer);
 const speech=decode(data),resting=decode(actions);
 const temp=new T.Quaternion(),next=new T.Quaternion();
+const learnt={}; // longer sequences, loaded when they are first asked for
 function read(key,t){
- const [start,count,fps]=actions.clips[key]??data.clips[key];
- const frames=actions.clips[key]?resting:speech;
+ const [start,count,fps]=learnt[key]?.clip??actions.clips[key]??data.clips[key];
+ const frames=learnt[key]?.frames??(actions.clips[key]?resting:speech);
  const f=T.MathUtils.clamp(t*fps,0,count-1),i=Math.min(count-2,Math.floor(f));
  const a=(start+i)*stride,b=a+stride,w=f-i,out=new Float32Array(stride);
  for(let j=0;j<3;j++)out[j]=T.MathUtils.lerp(frames[a+j],frames[b+j],w)/20000;
@@ -35,8 +36,14 @@ export function motion(nodes,period){
  const clips={Elegant:{duration}};
  for(const key of ['34','35','36','37'])clips[key]={duration:5};
  for(const [key,[,count,fps]] of Object.entries(actions.clips))clips[key]={duration:(count-1)/fps};
+ // packed: every channel on its own, as changes from frame to frame.
+ function learn(key,packed,fps=24){
+  const count=packed.length/stride,frames=new Int16Array(packed.length);
+  for(let j=0,n=0;j<stride;j++)for(let i=0,v=0;i<count;i++)frames[i*stride+j]=v+=packed[n++];
+  learnt[key]={frames,clip:[0,count,fps]};clips[key]={duration:(count-1)/fps};
+ }
  function sample(key,t){
-  if(key!=='Elegant')return {entry:duration,pose:key==='Idle'?idle:read(key,t),hair:press(key,t)};
+  if(key!=='Elegant')return {entry:duration,pose:key==='Idle'?idle:read(key,t),hair:press(key,t),floor:learnt[key]?1:0};
   const stop=t-period;
   const pose=read('stop',stop);
   return {entry:t,pose:stop<2.91?pose:blend(pose,idle,ease((stop-2.91)/.94))};
@@ -59,5 +66,5 @@ export function motion(nodes,period){
   return 1-ease((u+.4)/1.05);
  }
  const rest=Object.fromEntries(bones.map((b,j)=>[b.name,new T.Quaternion().fromArray(idle,3+j*4)]));
- return {apply,sample,clips,rest,mix:(a,b,w)=>({entry:b.entry,pose:blend(a.pose,b.pose,w),hair:share(a.hair,b.hair,w)})};
+ return {apply,sample,learn,clips,rest,mix:(a,b,w)=>({entry:b.entry,pose:blend(a.pose,b.pose,w),hair:share(a.hair,b.hair,w),floor:T.MathUtils.lerp(a.floor||0,b.floor||0,w)})};
 }

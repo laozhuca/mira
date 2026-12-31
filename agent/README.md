@@ -39,3 +39,7 @@ textures. The WebP thumbnails are separate. Rebuild rig.js with
 In the Brush idle clip her hair gives way to her hand. `src/hair-touch.json` holds the displacement of the hair, baked from a Blender cloth simulation with her hand as the collider, and `src/hair-touch.js` applies it, with live springs on top for the drag, the swing and the settling. If the Brush gesture changes, that simulation has to be baked again.
 
 Her hanging hands take a soft curl and move their fingers a little on their own (`src/relax.js`); this fades out as an arm lifts into a gesture.
+
+## Yoga
+
+The yoga button plays `yoga.bin`: palms together, tree, warrior two, cross-legged with closed eyes, and back to her usual stance. The motion was captured from a reference video (Gemini pictures, animated and tracked on Comfy Cloud) and fitted to her skeleton by `src/yoga.py`, which keeps standing feet in place and her seat on the floor. Channels are stored one after the other as differences between frames; `learn` in `src/motion.js` reads them. Both ends are the last frame of the walk's stop, so the clip must be made again if that changes. She wears a top and leggings meanwhile: `src/yogawear.py` paints them (`wardrobe/yoga.jpg`) and smooths the body under them (`wardrobe/yoga-shape.bin`, tied to the body mesh in `rig.bin` point by point).

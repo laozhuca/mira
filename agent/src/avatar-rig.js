@@ -47,7 +47,7 @@ export async function loadRig(canvas,progress){
  const own=e=>{console.error(e)}; // then she keeps the ones in rig.bin
  const [{file,update},hands,toes]=await Promise.all([model(progress),loadHands().catch(own),loadFeet().catch(own)]);
  const root=file.scene;scene.add(root);
- const view={yaw:0,tilt:0,target:.93,height:2.08,light:0};
+ const view={yaw:0,tilt:0,target:.93,height:2.08,width:.61,light:0};
  const fill=new T.HemisphereLight(0xfff5f1,0xebddff,1.75);
  const key=new T.DirectionalLight(0xffeee2,1.95),rim=new T.DirectionalLight(0xfff2da,2.25);
  key.position.set(-3,5,4);rim.position.set(2,3,-3);scene.add(key,fill,rim);
@@ -136,7 +136,7 @@ export async function loadRig(canvas,progress){
  const performanceRig=motion(nodes,period);
  const {sample,mix,clips}=performanceRig;
  const loosen=hands&&relax(nodes,hands.meta,performanceRig.rest);
- let frames=0,lastLight=-1,lastRoom=null,session=null,visitor=null;
+ let frames=0,stand=0,lastLight=-1,lastRoom=null,session=null,visitor=null;
  const spot=new T.Vector3(); // where she stands
  function render(pose,body){
   const t=body.entry,walk=1-ease((t-period-.54)/1.7);
@@ -174,8 +174,10 @@ export async function loadRig(canvas,progress){
   const amount=(1-walk)*(pose.followAmount??0);
   if(!amount){update();clothes.update()}
   root.updateMatrixWorld(true);
-  const sole=lowest();
-  if(Number.isFinite(sole)){root.position.y=rooms.ground-PRESS-sole;root.updateMatrixWorld(true)}
+  // A learnt sequence knows its own height above the floor: she may sit on it, or lean on her hands.
+  const sole=(body.floor??0)<1?lowest():Infinity;
+  if(Number.isFinite(sole))stand=body.floor?T.MathUtils.lerp(-PRESS-sole,stand,body.floor):-PRESS-sole;
+  root.position.y=rooms.ground+stand;root.updateMatrixWorld(true);
   follow(pose.frameDelta??0,amount);yieldHair(pose.frameDelta??0,body.hair,amount);
   if(amount){update();clothes.update()}
   joints.update();
@@ -198,7 +200,7 @@ export async function loadRig(canvas,progress){
    // The room fills the window; Mira stands in the middle of the stage beside the chat panel.
    const page=canvas.getBoundingClientRect(),stage=canvas.parentElement.getBoundingClientRect();
    camera.aspect=stage.width/stage.height;
-   const height=Math.max(view.height,.61/camera.aspect);
+   const height=Math.max(view.height,view.width/camera.aspect);
    const target=view.target;
    // Dragging moves the camera all the way around her, from just above her eye level. Near a wall it
    // comes closer and the lens widens, so she keeps her size.
@@ -218,9 +220,14 @@ export async function loadRig(canvas,progress){
   renderer.shadowMap.autoUpdate=!session||!(++frames%3);
   renderer.render(scene,camera);
  }
+ // Her yoga (yoga.bin): downloaded once, the first time she does it.
+ let lesson;
+ const yoga=()=>lesson??=load(new URL('./yoga.bin?v=1',import.meta.url).href).then(r=>r.arrayBuffer())
+  .then(b=>performanceRig.learn('Yoga',new Int16Array(gunzipSync(new Uint8Array(b)).buffer)))
+  .catch(e=>{lesson=null;throw e});
  // Put every room and outfit on disk, one at a time, so that a change needs no download.
  const keep=async when=>{for(const url of [...rooms.files(when),...garmentFiles()])await save(url).catch(()=>{})};
- const rig={view,keep,wear:clothes.wear,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
+ const rig={view,keep,yoga,wear:clothes.wear,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
  if(navigator.xr){
   rig.enterXR=async(tick,end,menu=[])=>{
    const xr=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']});

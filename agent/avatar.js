@@ -12,12 +12,14 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=45';
+import { loadRig } from './rig.js?v=46';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
 const FULL = { target: 1.0, height: 2.4 }, CLOSE = { target: 1.6, height: 0.8 }, FACE = { target: 1.74, height: 0.5 };
-const ENTRANCE = 'Elegant', FADE = 0.6;
+const ENTRANCE = 'Elegant', YOGA = 'Yoga', FADE = 0.6;
+// Her yoga: when she sits with her eyes closed, in seconds from its start.
+const MEDITATE = [18.2, 23.3];
 const ease = (x) => x * x * (3 - 2 * x);
 // As she walks on, the camera circles her: seconds, and when in it she says hello.
 const CIRCLE = 10, HELLO = 0.7;
@@ -86,6 +88,7 @@ export class Avatar {
     this.start = performance.now();
     this.last = this.start;
     this.cover = 0;
+    this.roomy = 0;
     this.act = null;         // {clip, start} : the body clip being played
     this.from = null;        // the body pose being faded out of
     this.shown = null;       // the body pose on screen
@@ -115,9 +118,27 @@ export class Avatar {
   play(clip, t) {
     this.restFrom = this.restAmount;
     this.from = this.shown;
+    if (this.inYoga) this.yogaDone?.();
     this.act = clip ? { clip, start: t } : null;
     this.changed = t;
   }
+
+  // Her yoga sequence (yoga.bin), seen in full. She can talk meanwhile, without leaving the pose.
+  // Resolves when she has finished, or stopped.
+  async yoga() {
+    await this.rig.yoga();
+    if (!this.arrived || this.act?.clip === YOGA) return;
+    this.takeCamera();
+    const close = this.close;
+    this.idleAction = null;
+    this.play(YOGA, (performance.now() - this.start) / 1000);
+    this.close = 0; this.home = true;
+    await new Promise((done) => { this.yogaDone = done; });
+    this.yogaDone = null;
+    if (this.close === 0) this.close = close;
+  }
+  get inYoga() { return this.act?.clip === YOGA; }
+  stopYoga() { if (this.inYoga) this.play(null, (performance.now() - this.start) / 1000); }
 
   // The opening shot: once around her, dipping low and then rising, while closing in.
   // Any drag, zoom or reply ends it; whoever takes the camera leaves it where it is.
@@ -193,7 +214,7 @@ export class Avatar {
     const rig = this.rig;
     if (!this.entered) return rig.sample(ENTRANCE, 0);
     const act = this.act, age = act ? t - act.start : 0;
-    const talking = act && act.clip !== ENTRANCE;
+    const talking = act && act.clip !== ENTRANCE && act.clip !== YOGA;
     // Let the landing finish even if voice playback starts during approach.
     if (speaking) this.lastVoice = t;
     const active = speaking || (talking && t - this.lastVoice < .22);
@@ -251,7 +272,7 @@ export class Avatar {
   setMood(m) { this.mood = m; }
   // A reply begins: come round to her front and frame her upper body.
   // During her entrance the scene does this itself once she has arrived.
-  faceVisitor() { this.circle = null; this.close = this.arrived ? 1 : null; this.home = true; }
+  faceVisitor() { if (this.inYoga) return; this.circle = null; this.close = this.arrived ? 1 : null; this.home = true; }
   setLevel(v) { this.level = v; }
   speak(keys, clock) { this.keys = keys; this.clock = clock; }
 
@@ -335,6 +356,10 @@ export class Avatar {
     }
 
     const body = this.bodyAt(t, this.mood === "speaking" || talking, goal);
+    if (this.inYoga) {
+      const s = t - this.act.start, shut = ease(unit((s - MEDITATE[0]) / 0.9)) * ease(unit((MEDITATE[1] - s) / 0.9));
+      goal['Blink L'] = goal['Blink R'] = shut * (talking ? 0.4 : 1);
+    }
     // Ease toward the goal (fast for speech, slower for expressions).
     const pose = {};
     for (const n of this.names) {
@@ -403,6 +428,12 @@ export class Avatar {
     const [far, near] = this.framing < 1 ? [FULL, CLOSE] : [CLOSE, FACE], k = ease(unit(this.framing < 1 ? this.framing : this.framing - 1));
     view.target = far.target + (near.target - far.target) * k;
     view.height = far.height * Math.pow(near.height / far.height, k);
+    // Room for her hands over her head.
+    this.roomy += ((this.inYoga ? 1 : 0) - this.roomy) * (1 - Math.exp(-dt * 1.6));
+    const wide = this.roomy * (1 - Math.min(1, this.framing));
+    view.target += 0.08 * wide; view.height += 0.25 * wide;
+    // On a narrow screen the camera steps back until her outstretched arms fit.
+    view.width += ((this.inYoga && this.framing < 0.5 ? 1.75 : 0.61) - view.width) * (1 - Math.exp(-dt * 1.6));
     this.rig.render(pose, body, this.cover);
   }
 }

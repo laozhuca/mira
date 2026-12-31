@@ -1,14 +1,39 @@
 import { fitWardrobe } from './wardrobe-fit.js';
 import { gingham } from './gingham.js';
 import * as T from 'three';
+import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { load as stored } from './store.js';
 
 // Garment packs contain only skin weights, materials and sparse cloth deformations.
 // All looks use the already animated Sage skeleton, including the secondary motion.
-const PACKS=['amber','vamp','riviera','cocoa'],CLOTHS=['sand','swim'];
+const PACKS=['amber','vamp','riviera','cocoa'],CLOTHS=['sand','swim','yoga'];
 export const packUrl=key=>new URL('./wardrobe/'+key+'.bin?v=1',import.meta.url).href;
 const clothUrl=id=>new URL('./wardrobe/'+id+'.jpg?v=1',import.meta.url).href;
-export const garmentFiles=()=>[...PACKS.map(packUrl),...CLOTHS.map(clothUrl)];
+export const garmentFiles=()=>[...PACKS.map(packUrl),...CLOTHS.map(clothUrl),SHAPE];
+
+const SHAPE=new URL('./wardrobe/yoga-shape.bin?v=1',import.meta.url).href;
+
+function secondSkin(body,bytes){
+ const n=new Uint32Array(bytes.buffer,bytes.byteOffset,1)[0],at=4+2*(n+n%2);
+ const steps=new Uint16Array(bytes.buffer,bytes.byteOffset+4,n),move=new Int16Array(bytes.buffer,bytes.byteOffset+at,3*n),turn=new Int8Array(bytes.buffer,bytes.byteOffset+at+6*n,3*n);
+ const {position,normal}=body.geometry.attributes,m=body.material,ids=new Uint32Array(n),before=new Float32Array(3*n);
+ const own=Object.fromEntries(['normalMap','roughnessMap','metalnessMap','roughness','metalness'].map(k=>[k,m[k]]));
+ for(let i=0,v=0;i<n;i++)ids[i]=v+=steps[i];
+ // The skin repair and contour of wardrobe-fit.js are for the other looks.
+ const fits=['hemOffset','hemNormal','liningTint'].flatMap(k=>{const o=body.geometry.attributes[k];return o?[[k,o,new T.BufferAttribute(new Float32Array(o.array.length),o.itemSize)]]:[]});
+ // Changes the points as they are before the shapes that follow her pose; packed.js then builds on them.
+ const add=sign=>{
+  const P=position.rest??=position.array.slice(),N=normal.rest??=normal.array.slice();
+  for(let i=0;i<n;i++)for(let c=0;c<3;c++){
+   const d=ids[i]*3+c;P[d]+=sign*move[c*n+i]/50000;
+   if(sign>0){before[i*3+c]=N[d];N[d]=turn[c*n+i]/127}else N[d]=before[i*3+c];
+  }
+  position.stale=normal.stale=true;
+  for(const [k,own,none] of fits)body.geometry.setAttribute(k,sign>0?none:own);
+  Object.assign(m,sign>0?{normalMap:null,roughnessMap:null,metalnessMap:null,roughness:.72,metalness:0}:own);m.needsUpdate=true;
+ };
+ return {on:()=>add(1),off:()=>add(-1)};
+}
 
 export function wardrobe(root,nodes,load,fit,drop){
  const body=nodes.Midnight,lining=body.material.map;
@@ -27,6 +52,12 @@ export function wardrobe(root,nodes,load,fit,drop){
   return textures.get(id);
  }
  async function prepare(key){
+  // Her yoga top and leggings fit like a second skin: they are painted on the body itself
+  // (src/yogawear.py), and smooth the shape sculpted beneath the dresses while she wears them.
+  if(key==='yoga'){
+   const [map,shape]=await Promise.all([fabric('yoga'),stored(SHAPE).then(r=>r.arrayBuffer()).then(b=>gunzipSync(new Uint8Array(b)))]);
+   return {parts:[],map,update(){},...secondSkin(body,shape)};
+  }
   const [{file,update},map]=await Promise.all([load(key==='gingham'?'cocoa':key),fabric(['vamp','amber'].includes(key)?'sand':'swim')]);
   const parts=file.scene.children.filter(o=>o.isSkinnedMesh&&(key!=="gingham"||!/(Crochet|Ties)$/.test(o.name)));
   if(!parts.length)throw Error('Missing garment');
@@ -60,12 +91,13 @@ export function wardrobe(root,nodes,load,fit,drop){
   if(current!==sage)for(const o of sage.parts){o.geometry.dispose();for(const t of Object.values(o.material))if(t?.isTexture&&t!==lining)t.dispose()}
  }
  async function wear(key){
-  if(!['sage','amber','cocoa','riviera','vamp','gingham'].includes(key))throw Error('Unknown look');
+  if(!['sage','amber','cocoa','riviera','vamp','gingham','yoga'].includes(key))throw Error('Unknown look');
   const id=++request;
   if(!looks.has(key))looks.set(key,prepare(key).catch(e=>{looks.delete(key);throw e}));
   const next=await looks.get(key);
   if(id!==request)return false;
   // Swap complete sets in one frame, including the matching opaque lining.
+  if(next!==current){current.off?.();next.on?.()}
   for(const o of current.parts)o.visible=false;
   for(const o of next.parts){if(o.parent!==root)root.add(o);o.visible=true}
   body.material.map=next.map;
