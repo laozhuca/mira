@@ -1,5 +1,4 @@
 import {Vector3,Quaternion} from 'three';
-import {touched} from './motion.js';
 
 // Filter a moving point on the posed skeleton. Substep along the measured
 // path so that a slow frame doesn't inject an impulse into the springs.
@@ -60,9 +59,8 @@ export function secondary(nodes){
    w[value>=0?a:b]+=Math.abs(value);
   }
  }
- const under=touched.map(name=>nodes[name]);
  let active=false;
- return (dt,amount,hair)=>{
+ return (dt,amount)=>{
   if(!amount){active=false;return}
   if(!active)dt=Infinity; // reset after idle or a new entrance
   active=true;
@@ -71,12 +69,8 @@ export function secondary(nodes){
    const delta=lag(dt).applyQuaternion(inverse);
    delta.y*=.65;
    bone.position.addScaledVector(delta.clampLength(0,.024),amount*.84*u**1.55);
+   bone.updateMatrixWorld(true);
   }
-  // The hand presses on her hair and pulls it along.
-  if(hair)under.forEach((bone,i)=>{
-   bone.position.x+=hair[i*3]*amount;bone.position.y+=hair[i*3+1]*amount;bone.position.z+=hair[i*3+2]*amount;
-  });
-  for(const {bone} of locks)bone.updateMatrixWorld(true);
   const chest=trunk(dt),hips=pelvis(dt);
   const soft=(key,x,max)=>drive(key,amount*max*Math.tanh(x));
   soft('Upper torso sway',chest.x*108,.36);

@@ -1,4 +1,5 @@
 import {secondary} from './secondary.js';
+import {giveWay} from './hair-touch.js';
 import {handDetail} from './hand-detail.js';
 import { wardrobe, packUrl, garmentFiles } from './wardrobe.js';
 import { load, save } from './store.js';
@@ -130,7 +131,7 @@ export async function loadRig(canvas,progress){
   fingers=handDetail(mesh,nodes,hands.meta);
  }
  const clothes=wardrobe(root,nodes,key=>model(()=>{},packUrl(key)),joints.fit,joints.drop);
- const follow=secondary(nodes);
+ const follow=secondary(nodes),yieldHair=giveWay([nodes.Hair,nodes.Hair_Crown]);
  const performanceRig=motion(nodes,period);
  const {sample,mix,clips}=performanceRig;
  let frames=0,lastLight=-1,lastRoom=null,session=null,visitor=null;
@@ -172,7 +173,7 @@ export async function loadRig(canvas,progress){
   root.updateMatrixWorld(true);
   const sole=lowest();
   if(Number.isFinite(sole)){root.position.y=rooms.ground-PRESS-sole;root.updateMatrixWorld(true)}
-  follow(pose.frameDelta??0,amount,body.hair);
+  follow(pose.frameDelta??0,amount);yieldHair(body.hair,amount);
   if(amount){update();clothes.update()}
   joints.update();
   ['Left','Right'].forEach((side,i)=>{

@@ -2,26 +2,12 @@ import * as T from 'three';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import data from './motion.json';
 import actions from './idle.json';
-import touch from './hair-touch.json';
+import {press,share} from './hair-touch.js';
 
 const ease=x=>T.MathUtils.smootherstep(x,0,1);
 const stride=3+4*data.bones.length;
 const decode=source=>new Int16Array(gunzipSync(Uint8Array.from(atob(source.data),c=>c.charCodeAt(0))).buffer);
 const speech=decode(data),resting=decode(actions);
-// How her hair gives way under the hand in the Brush clip: offsets of its lock
-// bones from a Blender cloth simulation with the hand as the collider.
-const pushed=new Int16Array(Uint8Array.from(atob(touch.data),c=>c.charCodeAt(0)).buffer),reach=touch.locks.length*3;
-function press(key,t){
- if(key!==touch.clip)return null;
- const f=T.MathUtils.clamp(t*touch.fps,0,touch.frames-1),i=Math.min(touch.frames-2,Math.floor(f)),out=new Float32Array(reach);
- for(let j=0;j<reach;j++)out[j]=T.MathUtils.lerp(pushed[i*reach+j],pushed[(i+1)*reach+j],f-i)/1e5;
- return out;
-}
-function share(a,b,w){
- if(!a&&!b)return null;
- return Float32Array.from({length:reach},(_,j)=>T.MathUtils.lerp(a?.[j]??0,b?.[j]??0,w));
-}
-export const touched=touch.locks;
 const temp=new T.Quaternion(),next=new T.Quaternion();
 function read(key,t){
  const [start,count,fps]=actions.clips[key]??data.clips[key];

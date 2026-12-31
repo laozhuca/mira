@@ -2,8 +2,7 @@
 import gzip,json,base64
 from pathlib import Path
 import numpy as np
-from scipy.interpolate import PchipInterpolator,RegularGridInterpolator,CubicSpline
-from scipy.optimize import least_squares
+from scipy.interpolate import PchipInterpolator
 from scipy.spatial.transform import Rotation as R
 def block(stream):
  return json.loads(stream.read(int.from_bytes(stream.read(4),'little')))
@@ -54,57 +53,6 @@ def arm(side,keys,turn,wrist,release):
  for i in [36,52,70]:
   hand=p[h]+r[h].apply(offset[h+'Middle1'])
   print(i,'wrist',p[h][i].round(3),'knuckles',hand[i].round(3))
-shell=json.loads(Path('src/hair-shell.json').read_text())
-hairline=RegularGridInterpolator((shell['y0']+shell['dy']*np.arange(len(shell['radius'])),np.radians(np.arange(-180,181,10))),
- np.c_[np.array(shell['radius']),np.array(shell['radius'])[:,:1]],bounds_error=False,fill_value=None)
-nod=R.from_rotvec([np.deg2rad(-7),0,0]) # as src/motion.js holds her head
-def sink(x):
- """How far points lie under the surface of her hair, by frame."""
- y=x[...,1].clip(shell['y0'],shell['y0']+shell['dy']*(len(shell['radius'])-1))
- return hairline(np.stack([y,np.arctan2(x[...,0],x[...,2])],-1))-np.hypot(x[...,0],x[...,2])
-def stroke(side):
- """Lay the fingers on her hair and let them slide down it, changing the gesture as little as possible."""
- a,e,h=[side+k for k in ('Arm','ForeArm','Hand')];fingers=['Index','Middle','Ring','Pinky']
- knots=np.arange(.9,3.7,.3);m=len(knots);x0=np.r_[.3,.6,knots,4.05,4.5]
- Q={k:v for k,v in q.items() if k.startswith(h)};RE,RH,PE,PH,PA=r[e],r[h],p[e].copy(),p[h].copy(),p[a].copy();RA=r[a];parentA=r[parent[a]]
- turnhead=(r['Head']*nod).inv();ph=p['Head'];A=np.linalg.norm(offset[e]);C=np.linalg.norm(offset[h])
- # each finger bends about the line across her knuckles
- across=unit(offset[h+'Index1']-offset[h+'Pinky1'])
- busy=np.interp(t,[1.1,1.6,3.05,3.5],[0,1,1,0]);use=(t>.55)&(t<4.3)
- down=np.interp(t,[1.5,3.05],[.105,.0])
- def solve(v):
-  v=v.reshape(m,12);D=CubicSpline(x0,np.vstack([np.zeros((2,12)),v,np.zeros((2,12))]),bc_type='clamped')(t.clip(.3,4.5))
-  W=PH+D[:,:3]*.1;d=W-PA;L=np.linalg.norm(d,axis=1,keepdims=True).clip(1e-6,(A+C)*.999);axis=unit(d)
-  along=(A*A-C*C+L*L)/(2*L);pole=PE-PA;pole=unit(pole-axis*dot(pole,axis));E=PA+axis*along+pole*np.sqrt(np.maximum(0,A*A-along*along))
-  ra=aim(PE-PA,E-PA)*RA;re=aim(PH-PE,W-E)*RE;rh=R.from_rotvec(D[:,3:6])*RH
-  o={a:parentA.inv()*ra,e:ra.inv()*re,h:re.inv()*rh};pts={h:W};rot_={h:rh}
-  for i,f in enumerate(fingers+['Thumb']):
-   last=h
-   for j in (1,2,3):
-    k=h+f+str(j);bend=np.zeros(len(t))
-    if f!='Thumb':bend=[D[:,8+i],D[:,6],D[:,7]][j-1]
-    ax=rot_[last].apply(across);w=R.from_rotvec(ax*bend[:,None])*rot_[last]*Q[k]
-    o[k]=rot_[last].inv()*w;pts[k]=pts[last]+rot_[last].apply(offset[k]);rot_[k]=w;last=k
-   pts[h+f+'4']=pts[last]+rot_[last].apply(offset[h+f+'3']*.85)
-  return o,{k:turnhead.apply(x-ph) for k,x in pts.items()},D
- def cost(v):
-  o,s,D=solve(v);res=[]
-  for i,f in enumerate(fingers):
-   for j,(goal,w) in {2:(.004,.7),3:(.009,1),4:(.010,1)}.items():
-    g=sink(s[h+f+str(j)])*100
-    res+=[(g-goal*100)*busy*w,np.maximum(0,g-1.1)*use*2.5]
-   res.append(np.maximum(0,sink(s[h+f+'1'])*100+.6)*use*2)
-  for k in [h]+[h+'Thumb'+str(j) for j in (1,2,3,4)]:res.append(np.maximum(0,sink(s[k])*100+(1.5 if k==h else -.4))*use*2)
-  mid=s[h+'Middle3'];res+=[(mid[:,1]-down)*100*busy*.35,(mid[:,2]-.035)*100*busy*.12]
-  res.append((D[:,:3]*[1,1,1]*.45).ravel());res.append((D[:,3:6]*1.3).ravel());res.append((D[:,6:]*1.1).ravel())
-  res.append(np.diff(D,2,axis=0).ravel()*14)
-  res.append(np.maximum(0,np.abs((o[h]).as_rotvec()).max(1)-1.1)*8)
-  return np.concatenate(res)
- best=least_squares(cost,np.zeros(m*12),max_nfev=25,x_scale=.3)
- o,s,D=solve(best.x);print('stroke cost %.1f from %.1f'%(best.cost,cost(np.zeros(m*12)).dot(cost(np.zeros(m*12)))/2))
- for i in range(28,84,8):print('%.2f s'%t[i],'fingertips under the hair, cm',[round(float(sink(s[h+f+'4'][i:i+1])[0]*100),1) for f in fingers],'knuckles',[round(float(sink(s[h+f+'1'][i:i+1])[0]*100),1) for f in fingers],'middle at',s[h+'Middle3'][i].round(3))
- q.update(o)
- for k in names[::-1][1:]:fk(k)
 clips={};extra=[]
 for action in ['Shift','Glance','Inspect','Brush']:
  q=pose(rest);r={'Hips':q['Hips']};p={'Hips':np.tile(rest[:3]/20000,(len(t),1))}
@@ -153,7 +101,6 @@ for action in ['Shift','Glance','Inspect','Brush']:
     curve((.25,0),(1.25,.83),(1.86,.76),(2.6,.35),(3.4,.68),(4.68,0)))
  for name,share in [('Neck',.36),('Head',1)]:
   world(name,rot([0,1,0],yaw*share)*rot([1,0,0],pitch*share)*rot([0,0,1],roll*share)*B[name])
- if action=='Brush':stroke('Left')
  quat=np.stack([q[k].as_quat() for k in names],axis=1)
  quat[1:]*=np.cumprod(np.sign(dot(quat[1:],quat[:-1])),axis=0)
  row=np.c_[p['Hips']*20000,quat.reshape(len(t),-1)*32767].round().astype('<i2')
