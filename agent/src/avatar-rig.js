@@ -1,3 +1,4 @@
+import {handDetail} from './hand-detail.js';
 import { wardrobe, packUrl, garmentFiles } from './wardrobe.js';
 import { load, save } from './store.js';
 import { motion } from './motion.js';
@@ -118,7 +119,12 @@ export async function loadRig(canvas,progress){
  const base=new Map();
  for(const bone of [head,spine,nodes.mixamorigLeftArm,nodes.mixamorigRightArm,nodes.mixamorigLeftForeArm,nodes.mixamorigRightForeArm])base.set(bone,bone.quaternion.clone());
  const moveWrists=wrists(nodes.Midnight,nodes),joints=elbows(nodes.Midnight,nodes);
- if(hands)joints.fit(wearHands(hands,nodes.Midnight,nodes));
+ let fingers;
+ if(hands){
+  const mesh=wearHands(hands,nodes.Midnight,nodes);
+  joints.fit(mesh);
+  fingers=handDetail(mesh,nodes,hands.meta);
+ }
  const clothes=wardrobe(root,nodes,key=>model(()=>{},packUrl(key)),joints.fit,joints.drop);
  const performanceRig=motion(nodes,period);
  const {sample,mix,clips}=performanceRig;
@@ -129,7 +135,7 @@ export async function loadRig(canvas,progress){
   for(const [bone,rot] of base)bone.quaternion.copy(rot);
   for(const apply of tracks)apply(t,walk);
   const away=performanceRig.apply(body,root);
-  if(pose.wrists)moveWrists(pose.wrists);
+  if(pose.wrists){moveWrists(pose.wrists);if(walk<1)fingers?.(pose.wrists,1-walk)}
   const center=nodes.mixamorigHips.position.clone().applyQuaternion(root.quaternion);spot.copy(center);
   above.position.set(center.x-.9,6,center.z-1.5);above.target.position.set(center.x,.4,center.z);
   floor.position.set(center.x,rooms.ground+.002,center.z);for(const c of contact)c.position.y=rooms.ground+.003;
