@@ -11,8 +11,8 @@ import wristData from './wrists.json';
 // Four more carry the wrist. A forearm turns along its whole length, one bone rolling over the other, so
 //  roll1-3 - share all the turning of forearm and hand between elbow and wrist, a third each
 //  wrist1-3 - follow the curve of the wrist, a quarter of its bend each
-// On top of them the skin takes sculpted shapes, stored for eight angles in elbows.json. They were fitted
-// to the surface of a rigged arm model bent 75 to 120 degrees; her nearly straight arm is her own. The wrist has two more in wrists.json,
+// On top of them the skin takes sculpted shapes, stored for seven angles in elbows.json. They were fitted
+// to the outlines of bent arms painted by Gemini and built by Meshy. The wrist has two more in wrists.json,
 // for the skin that bunches up where the hand bends to the palm or back, measured on such models too.
 const JOINT=.055,CORE=.004; // how far the half bone reaches along the arm on either side of the elbow (m)
 const CUFF=.056; // the length of the wrist, over which the hand bends
