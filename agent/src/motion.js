@@ -2,11 +2,26 @@ import * as T from 'three';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import data from './motion.json';
 import actions from './idle.json';
+import touch from './hair-touch.json';
 
 const ease=x=>T.MathUtils.smootherstep(x,0,1);
 const stride=3+4*data.bones.length;
 const decode=source=>new Int16Array(gunzipSync(Uint8Array.from(atob(source.data),c=>c.charCodeAt(0))).buffer);
 const speech=decode(data),resting=decode(actions);
+// How her hair gives way under the hand in the Brush clip: offsets of its lock
+// bones from a Blender cloth simulation with the hand as the collider.
+const pushed=new Int16Array(Uint8Array.from(atob(touch.data),c=>c.charCodeAt(0)).buffer),reach=touch.locks.length*3;
+function press(key,t){
+ if(key!==touch.clip)return null;
+ const f=T.MathUtils.clamp(t*touch.fps,0,touch.frames-1),i=Math.min(touch.frames-2,Math.floor(f)),out=new Float32Array(reach);
+ for(let j=0;j<reach;j++)out[j]=T.MathUtils.lerp(pushed[i*reach+j],pushed[(i+1)*reach+j],f-i)/1e5;
+ return out;
+}
+function share(a,b,w){
+ if(!a&&!b)return null;
+ return Float32Array.from({length:reach},(_,j)=>T.MathUtils.lerp(a?.[j]??0,b?.[j]??0,w));
+}
+export const touched=touch.locks;
 const temp=new T.Quaternion(),next=new T.Quaternion();
 function read(key,t){
  const [start,count,fps]=actions.clips[key]??data.clips[key];
@@ -35,7 +50,7 @@ export function motion(nodes,period){
  for(const key of ['34','35','36','37'])clips[key]={duration:5};
  for(const [key,[,count,fps]] of Object.entries(actions.clips))clips[key]={duration:(count-1)/fps};
  function sample(key,t){
-  if(key!=='Elegant')return {entry:duration,pose:key==='Idle'?idle:read(key,t)};
+  if(key!=='Elegant')return {entry:duration,pose:key==='Idle'?idle:read(key,t),hair:press(key,t)};
   const stop=t-period;
   const pose=read('stop',stop);
   return {entry:t,pose:stop<2.91?pose:blend(pose,idle,ease((stop-2.91)/.94))};
@@ -57,5 +72,5 @@ export function motion(nodes,period){
   root.position.set(0,0,0);
   return 1-ease((u+.4)/1.05);
  }
- return {apply,sample,clips,mix:(a,b,w)=>({entry:b.entry,pose:blend(a.pose,b.pose,w)})};
+ return {apply,sample,clips,mix:(a,b,w)=>({entry:b.entry,pose:blend(a.pose,b.pose,w),hair:share(a.hair,b.hair,w)})};
 }

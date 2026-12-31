@@ -1,4 +1,5 @@
 import {Vector3,Quaternion} from 'three';
+import {touched} from './motion.js';
 
 // Filter a moving point on the posed skeleton. Substep along the measured
 // path so that a slow frame doesn't inject an impulse into the springs.
@@ -32,7 +33,7 @@ export function secondary(nodes){
   if(!match)continue;
   const id=Number(match[1]),u=Number(match[2])/7;
   const freq=31-16*u+1.6*Math.sin(id*2.4);
-  locks.push({bone,u,id,lag:follower(head,bone.position.clone(),freq,.56+.04*Math.cos(id*1.7))});
+  locks.push({bone,u,lag:follower(head,bone.position.clone(),freq,.56+.04*Math.cos(id*1.7))});
  }
  const follow=(key,offset,freq)=>follower(nodes['mixamorig'+key],new Vector3(...offset),freq,.61);
  const trunk=follow('Spine2',[0,.06,.1],23),pelvis=follow('Hips',[0,.02,.04],26);
@@ -59,23 +60,23 @@ export function secondary(nodes){
    w[value>=0?a:b]+=Math.abs(value);
   }
  }
+ const under=touched.map(name=>nodes[name]);
  let active=false;
- return (dt,amount,touch=0)=>{
+ return (dt,amount,hair)=>{
   if(!amount){active=false;return}
   if(!active)dt=Infinity; // reset after idle or a new entrance
   active=true;
   head.getWorldQuaternion(inverse).invert();
-  for(const {bone,u,id,lag} of locks){
+  for(const {bone,u,lag} of locks){
    const delta=lag(dt).applyQuaternion(inverse);
    delta.y*=.65;
    bone.position.addScaledVector(delta.clampLength(0,.024),amount*.84*u**1.55);
-   // Brush the left temple, tapering from the tips to the anchored roots.
-   const lift=touch*amount*u*u*Math.exp(-.5*((id-3.6)/1.3)**2);
-   bone.position.x+=.009*lift;
-   bone.position.y+=.005*lift;
-   bone.position.z-=.012*lift;
-   bone.updateMatrixWorld(true);
   }
+  // The hand presses on her hair and pulls it along.
+  if(hair)under.forEach((bone,i)=>{
+   bone.position.x+=hair[i*3]*amount;bone.position.y+=hair[i*3+1]*amount;bone.position.z+=hair[i*3+2]*amount;
+  });
+  for(const {bone} of locks)bone.updateMatrixWorld(true);
   const chest=trunk(dt),hips=pelvis(dt);
   const soft=(key,x,max)=>drive(key,amount*max*Math.tanh(x));
   soft('Upper torso sway',chest.x*108,.36);

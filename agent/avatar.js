@@ -12,7 +12,7 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=37';
+import { loadRig } from './rig.js?v=38';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
@@ -184,8 +184,6 @@ export class Avatar {
       const watch = pulse(.22,.85,3.43,4.15);
       pose['Gaze Down'] = (1.44 - .46 * pulse(1.25,1.69,2.82,3.44)) * watch;
       pose['Gaze Left'] = .34 * watch;
-    } else if (clip === 'Brush') {
-      pose.hairTouch = pulse(1.45,1.96,2.67,3.45);
     }
     return this.rig.sample(clip, age);
   }
@@ -383,9 +381,6 @@ export class Avatar {
     view.yaw -= Math.round(view.yaw / (2 * Math.PI)) * 2 * Math.PI;
     if (this.home) { view.yaw *= Math.exp(-dt * 3); view.tilt *= Math.exp(-dt * 3); }
     const rest = this.restHands(t, goal.idleWeight || 0);
-    this.hairContact ??= 0;
-    this.hairContact += ((goal.hairTouch || 0) - this.hairContact) * (1 - Math.exp(-dt * 13));
-    pose.hairTouch = this.hairContact;
     pose.frameDelta = dt;
     pose.followAmount = 1 - rest;
     if (rest > 0) {
