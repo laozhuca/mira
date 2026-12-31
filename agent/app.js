@@ -246,19 +246,22 @@ function addMsg(role, text = '') {
 // Where she left off: the last messages from this visitor's earlier visits.
 for (const t of history.slice(-30)) addMsg(t.role, t.content);
 if (history.length) addMsg('note', 'Earlier chats — Mira remembers you.');
-// The conversation can be folded away to a small bar, which shows only what she is doing. The choice is kept.
-function foldPanel(folded) {
-  document.body.classList.toggle('folded', folded);
-  const b = $('fold'), label = folded ? 'Show the conversation' : 'Hide the conversation';
-  b.title = label; b.setAttribute('aria-label', label); b.setAttribute('aria-expanded', String(!folded));
-  if (!folded) log.scrollTop = log.scrollHeight;
+// The panel's button goes round three sizes: the whole conversation, only the input (voice and text),
+// and only the microphone. The choice is kept. An error is still shown in the small ones.
+const PANELS = ['full', 'input', 'voice'], NEXT = ['Hide the history', 'Voice only', 'Show the whole conversation'];
+let panel = 0;
+function setPanel(n) {
+  panel = PANELS[n] ? n : 0;
+  document.body.dataset.panel = PANELS[panel];
+  const b = $('fold');
+  b.title = NEXT[panel]; b.setAttribute('aria-label', NEXT[panel]);
+  if (!panel) log.scrollTop = log.scrollHeight;
 }
 $('fold').onclick = () => {
-  const folded = !document.body.classList.contains('folded');
-  foldPanel(folded);
-  try { localStorage.setItem('mira-agent-folded', folded ? '1' : ''); } catch {}
+  setPanel((panel + 1) % PANELS.length);
+  try { localStorage.setItem('mira-agent-panel', panel); } catch {}
 };
-try { foldPanel(!!localStorage.getItem('mira-agent-folded')); } catch {}
+try { setPanel(+localStorage.getItem('mira-agent-panel')); } catch { setPanel(0); }
 
 $('forget').onclick = async () => {
   if (!confirm(account ? 'Delete the shared chat and memory for both Mira and Joi?' : 'Forget your chats? Mira won\'t remember you after this.')) return;
