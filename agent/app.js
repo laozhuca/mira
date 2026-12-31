@@ -727,12 +727,11 @@ speaker.onIdle = () => {
 
 // ---------------------------------------------------------------- hello
 // Mira greets each visitor as the opening shot comes round to her face. It is
-// only spoken and captioned: never added to the chat, its history or her memory.
+// only spoken: never added to the chat, its history or her memory.
 // Someone signed in is greeted by name, and someone who has talked with her before
 // is asked about something they told her: her reply server writes that line, and the
 // set ones below are used when it can't in time.
 let greeting = null; // the lines being said, or waiting for the first tap
-let helloShown = 0;
 let personal = null, helloAsked = Promise.resolve(); // the lines written for this visitor, and the wait for them
 let knowVisitor; // called once it is known whether they are signed in
 const visitorKnown = new Promise((done) => { knowVisitor = done; });
@@ -770,8 +769,6 @@ async function writeHello() {
 function visitorChanged() { helloAsked = writeHello(); knowVisitor(); }
 function endGreeting() {
   greeting = null;
-  const el = $('hello');
-  setTimeout(() => el.classList.remove('on'), Math.max(1500, helloShown + 6000 - performance.now())); // time to read it
 }
 // Her voice is made during the shot, so she speaks on cue.
 avatar.onEnter = () => {
@@ -792,9 +789,6 @@ avatar.onHello = async () => {
   await lines.ready;
   if (greeting !== lines) return;
   if (state !== 'idle' || speaker.busy) { greeting = null; return; }
-  $('hello').textContent = lines.map((l) => l.text).join(' ');
-  $('hello').classList.add('on');
-  helloShown = performance.now();
   const say = () => {
     if (greeting !== lines || state !== 'idle' || speaker.busy) return;
     speaker.queue.push(...lines);
@@ -810,7 +804,6 @@ avatar.onHello = async () => {
     setTimeout(say, 200); // after whatever was touched: a message or the microphone comes first
   };
   addEventListener('pointerup', touched); addEventListener('keydown', touched);
-  setTimeout(() => { if (greeting === lines && !speaker.busy) $('hello').classList.remove('on'); }, 9000);
 };
 
 $('textform').onsubmit = (e) => {
@@ -853,7 +846,7 @@ function guessMove(asked, answer) {
 let chatted = false;
 function skipGreeting() {
   chatted = true;
-  if (greeting) { greeting = null; $('hello').classList.remove('on'); }
+  greeting = null;
 }
 async function send(text) {
   skipGreeting();
