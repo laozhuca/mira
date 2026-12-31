@@ -17,7 +17,11 @@ function surface(y,a){
 }
 // Share a smooth normal field across the suit. This keeps the
 // original swimsuit ridges out of the lighting without moving the skin.
-export function knitNormals(g){
+// Her arms hang within reach of it at rest, but they are not part of the suit.
+export function knitNormals(body){
+ const g=body.geometry,{skinIndex,skinWeight}=g.attributes;
+ const arm=body.skeleton.bones.map(b=>/(Arm|Hand|Turn|Half|Fore|Roll\d|Wrist\d)/.test(b.name));
+ const ofArm=i=>{let w=0;for(let k=0;k<4;k++)if(arm[skinIndex.getComponent(i,k)])w+=skinWeight.getComponent(i,k);return w};
  const p=g.attributes.position,data=new Float32Array(4*p.count);
  const at=(y,a)=>new T.Vector3(...surface(y,a));
  for(let i=0;i<p.count;i++){
@@ -26,7 +30,7 @@ export function knitNormals(g){
   const center=y<1040?-26+.086*(y-900):curve(y,1040,-14,1200,16,1400,-6,1580,-58);
   const angle=Math.atan2(x,z-center);
   const edge=875+lerp(.595*abs(x)+.00165*x*x,1.38*abs(x)-.00265*x*x,smoothstep(z,-50,-8));
-  const mix=smoothstep(y,edge,edge+14)*smoothstep(y,910,965)*(1-smoothstep(y,1480,1550))*(1-smoothstep(abs(x),130,154)*smoothstep(y,1350,1420));
+  const mix=smoothstep(y,edge,edge+14)*smoothstep(y,910,965)*(1-smoothstep(y,1480,1550))*(1-smoothstep(abs(x),130,154)*smoothstep(y,1350,1420))*(1-smoothstep(ofArm(i),.45,.8));
   if(!mix)continue;
   const n=new T.Vector3();
   for(const offset of [-.14,0,.14]){

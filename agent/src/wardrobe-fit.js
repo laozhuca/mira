@@ -109,7 +109,7 @@ export function fitWardrobe(body,ivoryWorn){
   s.color=new T.Color().setRGB(pixels[k]/255,pixels[k+1]/255,pixels[k+2]/255,T.SRGBColorSpace);
  }
  field(body.geometry,true);
- knitNormals(body.geometry);
+ knitNormals(body);
  // The old halter is embossed in Midnight's mesh. Fit a local tangent
  // plane from skin on both sides, in a frame facing up and forward.
  function flattenHalter(){
