@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=54';
+import { Avatar } from './avatar.js?v=55';
 
 const $ = (id) => document.getElementById(id);
 const log = $('log'), statusEl = $('status'), micBtn = $('mic'), interimEl = $('interim');
@@ -75,27 +75,21 @@ for (const [key,label] of Object.entries(outfits)) {
   img.alt='';img.src='wardrobe/'+key+'.webp';b.append(img,document.createTextNode(label));
   b.onclick=()=>dress(key);choices.set(key,b);$('look-list').append(b);
 }
-// Yoga: she changes into her top and leggings, does the sequence, and changes back.
-// Choosing other clothes meanwhile wins over changing back.
+// Yoga: she does the sequence in whatever she is wearing. Again to stop.
 async function yoga() {
   if (avatar.inYoga) { avatar.stopYoga(); return; }
-  if ($('yoga').disabled || !avatar.arrived) return;
-  const b = $('yoga'), before = wearing, request = ++selection;
+  const b = $('yoga');
+  if (b.disabled || !avatar.arrived) return;
   const done = waiting('yoga', 'Getting ready for yoga…');
   b.disabled = true;
-  let changed = false;
   try {
     if (!$('looks').hidden) showLooks(false);
     await avatar.rig.yoga();
-    changed = await avatar.rig.wear('yoga');
     done(); b.disabled = false;
     b.setAttribute('aria-pressed', 'true'); b.title = 'Stop yoga';
     await avatar.yoga();
   } catch (e) { console.error(e); addMsg('error', 'Mira couldn’t get ready for yoga. Please try again.'); }
-  finally {
-    done(); b.disabled = false; b.setAttribute('aria-pressed', 'false'); b.title = 'Yoga';
-    if (changed && selection === request) await avatar.rig.wear(before).catch(console.error);
-  }
+  finally { done(); b.disabled = false; b.setAttribute('aria-pressed', 'false'); b.title = 'Yoga'; }
 }
 $('yoga').onclick = yoga;
 function showLooks(open) {
@@ -252,6 +246,23 @@ function addMsg(role, text = '') {
 // Where she left off: the last messages from this visitor's earlier visits.
 for (const t of history.slice(-30)) addMsg(t.role, t.content);
 if (history.length) addMsg('note', 'Earlier chats — Mira remembers you.');
+// The panel's button goes round three sizes: the whole conversation, only the input (voice and text),
+// and only the microphone. The choice is kept. An error is still shown in the small ones.
+const PANELS = ['full', 'input', 'voice'], NEXT = ['Hide the history', 'Voice only', 'Show the whole conversation'];
+let panel = 0;
+function setPanel(n) {
+  panel = PANELS[n] ? n : 0;
+  document.body.dataset.panel = PANELS[panel];
+  const b = $('fold');
+  b.title = NEXT[panel]; b.setAttribute('aria-label', NEXT[panel]);
+  if (!panel) log.scrollTop = log.scrollHeight;
+}
+$('fold').onclick = () => {
+  setPanel((panel + 1) % PANELS.length);
+  try { localStorage.setItem('mira-agent-panel', panel); } catch {}
+};
+try { setPanel(+localStorage.getItem('mira-agent-panel')); } catch { setPanel(0); }
+
 $('forget').onclick = async () => {
   if (!confirm(account ? 'Delete the shared chat and memory for both Mira and Joi?' : 'Forget your chats? Mira won\'t remember you after this.')) return;
   if (account) {
@@ -716,12 +727,11 @@ speaker.onIdle = () => {
 
 // ---------------------------------------------------------------- hello
 // Mira greets each visitor as the opening shot comes round to her face. It is
-// only spoken and captioned: never added to the chat, its history or her memory.
+// only spoken: never added to the chat, its history or her memory.
 // Someone signed in is greeted by name, and someone who has talked with her before
 // is asked about something they told her: her reply server writes that line, and the
 // set ones below are used when it can't in time.
 let greeting = null; // the lines being said, or waiting for the first tap
-let helloShown = 0;
 let personal = null, helloAsked = Promise.resolve(); // the lines written for this visitor, and the wait for them
 let knowVisitor; // called once it is known whether they are signed in
 const visitorKnown = new Promise((done) => { knowVisitor = done; });
@@ -759,8 +769,6 @@ async function writeHello() {
 function visitorChanged() { helloAsked = writeHello(); knowVisitor(); }
 function endGreeting() {
   greeting = null;
-  const el = $('hello');
-  setTimeout(() => el.classList.remove('on'), Math.max(1500, helloShown + 6000 - performance.now())); // time to read it
 }
 // Her voice is made during the shot, so she speaks on cue.
 avatar.onEnter = () => {
@@ -781,9 +789,6 @@ avatar.onHello = async () => {
   await lines.ready;
   if (greeting !== lines) return;
   if (state !== 'idle' || speaker.busy) { greeting = null; return; }
-  $('hello').textContent = lines.map((l) => l.text).join(' ');
-  $('hello').classList.add('on');
-  helloShown = performance.now();
   const say = () => {
     if (greeting !== lines || state !== 'idle' || speaker.busy) return;
     speaker.queue.push(...lines);
@@ -799,7 +804,6 @@ avatar.onHello = async () => {
     setTimeout(say, 200); // after whatever was touched: a message or the microphone comes first
   };
   addEventListener('pointerup', touched); addEventListener('keydown', touched);
-  setTimeout(() => { if (greeting === lines && !speaker.busy) $('hello').classList.remove('on'); }, 9000);
 };
 
 $('textform').onsubmit = (e) => {
@@ -842,7 +846,7 @@ function guessMove(asked, answer) {
 let chatted = false;
 function skipGreeting() {
   chatted = true;
-  if (greeting) { greeting = null; $('hello').classList.remove('on'); }
+  greeting = null;
 }
 async function send(text) {
   skipGreeting();
