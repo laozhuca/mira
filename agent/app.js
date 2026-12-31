@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=53';
+import { Avatar } from './avatar.js?v=54';
 
 const $ = (id) => document.getElementById(id);
 const log = $('log'), statusEl = $('status'), micBtn = $('mic'), interimEl = $('interim');
@@ -75,27 +75,21 @@ for (const [key,label] of Object.entries(outfits)) {
   img.alt='';img.src='wardrobe/'+key+'.webp';b.append(img,document.createTextNode(label));
   b.onclick=()=>dress(key);choices.set(key,b);$('look-list').append(b);
 }
-// Yoga: she changes into her top and leggings, does the sequence, and changes back.
-// Choosing other clothes meanwhile wins over changing back.
+// Yoga: she does the sequence in whatever she is wearing. Again to stop.
 async function yoga() {
   if (avatar.inYoga) { avatar.stopYoga(); return; }
-  if ($('yoga').disabled || !avatar.arrived) return;
-  const b = $('yoga'), before = wearing, request = ++selection;
+  const b = $('yoga');
+  if (b.disabled || !avatar.arrived) return;
   const done = waiting('yoga', 'Getting ready for yoga…');
   b.disabled = true;
-  let changed = false;
   try {
     if (!$('looks').hidden) showLooks(false);
     await avatar.rig.yoga();
-    changed = await avatar.rig.wear('yoga');
     done(); b.disabled = false;
     b.setAttribute('aria-pressed', 'true'); b.title = 'Stop yoga';
     await avatar.yoga();
   } catch (e) { console.error(e); addMsg('error', 'Mira couldn’t get ready for yoga. Please try again.'); }
-  finally {
-    done(); b.disabled = false; b.setAttribute('aria-pressed', 'false'); b.title = 'Yoga';
-    if (changed && selection === request) await avatar.rig.wear(before).catch(console.error);
-  }
+  finally { done(); b.disabled = false; b.setAttribute('aria-pressed', 'false'); b.title = 'Yoga'; }
 }
 $('yoga').onclick = yoga;
 function showLooks(open) {

@@ -64,16 +64,17 @@ export function sparseUpdates(file,spec,raw,n){
     }else if(a.bufferView!==undefined)parts.push({j,ids:null,v:view(Float32Array,a.bufferView,a.count*3)});
    });
    if(!parts.length)continue;
-   const name=key.toLowerCase(); // att.rest: the points before any shape; att.stale: they were changed
+   const name=key.toLowerCase(),bases=new WeakMap();
    let previous=null;const weights=[];
    bindings.push(()=>{
     if(!obj.visible)return;
     const att=geo.attributes[name],dst=att.array,w=obj.morphTargetInfluences;
-    let changed=previous!==att||att.stale;
+    let changed=previous!==att;
     for(const {j} of parts)if(weights[j]!==w[j]){changed=true;break}
     if(!changed)return;
-    previous=att;att.stale=false;
-    dst.set(att.rest??=dst.slice());
+    previous=att;
+    if(!bases.has(att))bases.set(att,dst.slice());
+    dst.set(bases.get(att));
     for(const {j,ids,v} of parts){
      const f=w[j];weights[j]=f;if(!f)continue;
      if(ids)for(let a=0,b=0;a<ids.length;a++,b+=3){
@@ -81,7 +82,7 @@ export function sparseUpdates(file,spec,raw,n){
      }
      else for(let a=0;a<v.length;a++)dst[a]+=v[a]*f;
     }
-    att.clearUpdateRanges();att.needsUpdate=true;
+    att.needsUpdate=true;
    });
   }
  });
