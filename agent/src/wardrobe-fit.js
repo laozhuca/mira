@@ -119,8 +119,9 @@ export function fitWardrobe(body,ivoryWorn){
     float y=liningPoint.y;
     float center=-.026+.086*(y-.9);
     float angle=atan(abs(liningPoint.x),abs(liningPoint.z-center));
-    float opening=.46+6.9*(y-.925)+3.5*max(0.,y-.985)+6.*max(0.,y-1.01);
-    if(y>1.04||angle<opening-.095)discard;
+    float opening=.391+6.3*(y-.925)+4.*max(0.,y-1.)+15.*max(0.,y-1.02);
+    if(liningPoint.z<center)opening+=.11;
+    if(y>1.04||angle<opening-.095+.085*smoothstep(.96,1.,y))discard;
    }`);
   shader.vertexShader='attribute vec4 liningTint; varying vec4 baseTint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbaseTint=liningTint;');
   shader.fragmentShader='varying vec4 baseTint;\n'+shader.fragmentShader

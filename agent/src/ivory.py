@@ -66,11 +66,13 @@ hip=local+(broad-local)*mid+2.1
 hip+=np.clip((hull-local)*.35,0,5)*np.clip((grid[1]-58)/5,0,1)
 # Retain contact clearance only around the exposed perimeter.
 angle=np.minimum(grid[1],64-grid[1])*np.pi/64
-edge=np.interp(height,[900,925,955,985,1010,1035],[.29,.46,.685,.9,1.16,np.pi/2])
+front=np.interp(height,[900,920,940,960,980,1000,1020,1037],[.26,.354,.53,.65,.765,.903,1.117,np.pi/2])
+rear=np.interp(height,[900,920,940,960,980,1000,1020,1037],[.34,.52,.655,.75,.89,1.04,1.26,np.pi/2])
+edge=np.where(grid[1]>32,rear,front)
 perimeter=np.clip((angle-edge+.27)/.18,0,1)*np.clip((1048-height)/13,0,1)
 perimeter=np.maximum(perimeter,np.clip((height-1115)/24,0,1))
 # Taper into a thin binding along the outer hips.
-clearance=1.55-.35*np.clip((angle-.85)*2,0,1)*np.clip((1070-height)/35,0,1)
+clearance=np.where(grid[1]>32,1.7,.9)-.6*np.clip((angle-.85)*2,0,1)*np.clip((1070-height)/35,0,1)
 hip+=perimeter*np.maximum(0,t[:,1:]-hip-clearance)
 t[:,1:]+=np.interp(height,[900,940,1110,1160],[0,1,1,0])*(hip-t[:,1:])
 print(json.dumps(np.round(t*10).astype(int).tolist(),separators=(',',':')))

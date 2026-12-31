@@ -1,4 +1,4 @@
-import { ivory } from './ivory.js';
+import { ivory,weaveUrl } from './ivory.js';
 import { fitWardrobe } from './wardrobe-fit.js';
 import { gingham } from './gingham.js';
 import * as T from 'three';
@@ -9,7 +9,7 @@ import { load as stored } from './store.js';
 const PACKS=['amber','vamp','riviera','cocoa'],CLOTHS=['sand','swim'];
 export const packUrl=key=>new URL('./wardrobe/'+key+'.bin?v=1',import.meta.url).href;
 const clothUrl=id=>new URL('./wardrobe/'+id+'.jpg?v=1',import.meta.url).href;
-export const garmentFiles=()=>[...PACKS.map(packUrl),...CLOTHS.map(clothUrl)];
+export const garmentFiles=()=>[...PACKS.map(packUrl),...CLOTHS.map(clothUrl),weaveUrl];
 
 export function wardrobe(root,nodes,load,fit,drop){
  const body=nodes.Midnight,lining=body.material.map;
