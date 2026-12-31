@@ -1,4 +1,4 @@
-import { liningFor } from './gingham-fit.js';
+import { fitWardrobe } from './wardrobe-fit.js';
 import { gingham } from './gingham.js';
 import * as T from 'three';
 import { load as stored } from './store.js';
@@ -12,8 +12,9 @@ export const garmentFiles=()=>[...PACKS.map(packUrl),...CLOTHS.map(clothUrl)];
 
 export function wardrobe(root,nodes,load,fit,drop){
  const body=nodes.Midnight,lining=body.material.map;
- const original=body.material,tailor=liningFor(body);
+ const tailor=fitWardrobe(body);
  const sage={parts:root.children.filter(o=>o.name.startsWith('Wear_Sage_')),map:lining,update(){}};
+ tailor(sage.parts);
  const looks=new Map([['sage',Promise.resolve(sage)]]),textures=new Map();
  let current=sage,request=0;
  function fabric(id){
@@ -38,7 +39,8 @@ export function wardrobe(root,nodes,load,fit,drop){
    o.morphTargetInfluences=(swing?nodes.Wear_Sage_Tier1:body).morphTargetInfluences;
   }
   const ties=key==='gingham'?gingham(parts,body):null;
-  return {parts,map,material:ties?tailor(map,parts[1]):original,update:ties?()=>{update();ties()}:update};
+  tailor(parts);
+  return {parts,map,update:ties?()=>{update();ties()}:update};
  }
  // Only what she wears stays in memory (and her first dress, which comes with her model): a headset can't hold it all.
  function putAway(worn){
@@ -66,7 +68,6 @@ export function wardrobe(root,nodes,load,fit,drop){
   // Swap complete sets in one frame, including the matching opaque lining.
   for(const o of current.parts)o.visible=false;
   for(const o of next.parts){if(o.parent!==root)root.add(o);o.visible=true}
-  body.material=next.material||original;
   body.material.map=next.map;
   current=next;
   putAway(key);
