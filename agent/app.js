@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=42';
+import { Avatar } from './avatar.js?v=43';
 
 const $ = (id) => document.getElementById(id);
 const log = $('log'), statusEl = $('status'), micBtn = $('mic'), interimEl = $('interim');

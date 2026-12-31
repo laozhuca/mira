@@ -10,6 +10,7 @@ import { unpack, sparseLoader, sparseUpdates } from './packed.js';
 import { elbows } from './elbows.js';
 import { wrists } from './wrists.js';
 import { loadHands, wearHands } from './hands.js';
+import { loadFeet, wearFeet } from './feet.js';
 import { createRooms } from './rooms.js';
 import { createVisitor } from './vr.js';
 
@@ -41,7 +42,8 @@ export async function loadRig(canvas,progress){
  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(LENS,1,.05,60);
- const [{file,update},hands]=await Promise.all([model(progress),loadHands().catch(e=>{console.error(e)})]);
+ const own=e=>{console.error(e)}; // then she keeps the ones in rig.bin
+ const [{file,update},hands,toes]=await Promise.all([model(progress),loadHands().catch(own),loadFeet().catch(own)]);
  const root=file.scene;scene.add(root);
  const view={yaw:0,tilt:0,target:.93,height:2.08,light:0};
  const fill=new T.HemisphereLight(0xfff5f1,0xebddff,1.75);
@@ -98,9 +100,10 @@ export async function loadRig(canvas,progress){
   });
  }
  // The skin of her feet, to keep her lowest toe on the floor in every pose.
+ const feet=toes&&wearFeet(toes,nodes.Midnight,nodes);
  const PRESS=.003,soles=[]; // soles flatten a little under her weight
  root.traverse(o=>{
-  if(!o.isSkinnedMesh||o.name.startsWith('Wear_'))return;
+  if(!o.isSkinnedMesh||o.name.startsWith('Wear_')||(feet&&o!==feet.mesh))return;
   const toes=new Set();o.skeleton.bones.forEach((b,i)=>{if(/(Foot|Toe)/.test(b.name))toes.add(i)});
   const {skinIndex,skinWeight}=o.geometry.attributes,ids=[];
   for(let i=0;i<skinIndex.count;i++){
@@ -163,6 +166,7 @@ export async function loadRig(canvas,progress){
    if(name==='Pose F V')value*=1-.5*wide*pose.speechMix;
    mesh.morphTargetInfluences[index]=value;
   }
+  feet?.update();
   const amount=(1-walk)*(pose.followAmount??0);
   if(!amount){update();clothes.update()}
   root.updateMatrixWorld(true);

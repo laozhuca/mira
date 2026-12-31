@@ -5,9 +5,12 @@ import * as T from 'three';
 // so every recorded gesture still drives them. It starts above the wrist, lying on her own arm there.
 const CUT=-.066; // where her old skin stops, measured along the arm from the wrist (m)
 
-export async function loadHands(){
- const response=await fetch(new URL('./hands.bin?v=2',import.meta.url));
- if(!response.ok)throw Error('Hands '+response.status);
+export const loadHands=()=>loadPart(new URL('./hands.bin?v=2',import.meta.url));
+
+// A piece of her body in a file of its own: hands.bin, feet.bin.
+export async function loadPart(url){
+ const response=await fetch(url);
+ if(!response.ok)throw Error(url.pathname+' '+response.status);
  const raw=await response.arrayBuffer(),n=new DataView(raw).getUint32(0,true),meta=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,n)));
  const part=(name,Type=Uint8Array)=>{const [at,size]=meta.parts[name];return new Type(raw.slice(4+n+at,4+n+at+size))};
  const picture=async name=>{
