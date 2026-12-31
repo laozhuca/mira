@@ -22,7 +22,12 @@ function print(mesh,top){
   const x=Math.abs(p.getX(i)),y=p.getY(i),z=p.getZ(i);
   const arc=Math.atan2(x,z+(top ? .008 : .025))*(top ? .14 : .147);
   const across=top ? .58*arc+.42*x : .145*Math.atan2(x*.78,z+.025);
-  uv.push(across/.014,(y+(top ? .09*z : -.023*(x/.17)**2))/.014);
+  // Keep square checks on both panels as they turn under the hips.
+  const center=top ? 0 : 1-T.MathUtils.smoothstep(x,.045,.132);
+  const rear=z<-.025;
+  const u=T.MathUtils.lerp(rear&&!top ? .455-across : across,x,center);
+  const v=y+(top ? .09*z : -.023*(x/.17)**2);
+  uv.push(u/.014,v/.014);
   const d=x-(.012+.765*(y-1.419));
   const trim=top&&z>.023&&y>1.408&&y<1.522&&d<.014&&d>.004;
 
@@ -30,7 +35,7 @@ function print(mesh,top){
   const front=T.MathUtils.smoothstep(z,-.075,.008);
   const waist=1.047-.049*front+(.041+.045*front)*Math.min(1,(x/.17)**2.5);
   const leg=.855+(1.00+.45*front)*x;
-  colors.push(top ? (trim?1:0) : Math.max(y-waist,Math.min(waist-.012,leg)-y)*100);
+  colors.push(top ? (trim?1:0) : Math.max((z<-.04 ? .883 : .912)-y,y-waist,Math.min(waist-.012,leg)-y)*100);
  }
  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  g.setAttribute('lace',new T.Float32BufferAttribute(colors,1));
@@ -45,6 +50,34 @@ function print(mesh,top){
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.92,.81)*(.95+.05*sin(25.*vMapUv.y)),smoothstep(.24,.65,edging));`);
  };
 }
+// A single curved gusset spans both leg openings. It turns underneath the
+// pelvis instead of following each inner thigh into the center crease.
+function gusset(accessory){
+ const g=new T.BufferGeometry(),pos=[],uv=[],tri=[];
+ const path=new T.CatmullRomCurve3([
+  [.943,.061,.053],[.92,.055,.047],[.904,.044,.036],[.894,.031,.026],
+  [.888,.015,.017],[.884,-.009,.014],[.882,-.046,.015],
+  [.884,-.078,.019],[.895,-.096,.028],[.909,-.104,.033],[.924,-.108,.04]
+ ].map(a=>new T.Vector3(...a)));
+ const rows=52,cols=28;
+ for(let j=0;j<=rows;j++){
+  const {x:y,y:z,z:width}=path.getPoint(j/rows);
+  const rear=T.MathUtils.smoothstep(-z,.058,.115);
+  for(let i=0;i<=cols;i++){
+   const u=2*i/cols-1,x=u*width;
+   const h=y+.005*u*u,depth=z+u*u*(.001-.014*rear);
+   pos.push(x,h,depth);
+   uv.push(Math.abs(x)/.014,(h-.023*(x/.17)**2)/.014);
+   const k=j*(cols+1)+i,l=k+cols+1;
+   if(j<rows&&i<cols)tri.push(k,l,k+1,l,l+1,k+1);
+  }
+ }
+ g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ g.setIndex(tri);g.computeVertexNormals();
+ accessory(g,new T.MeshStandardMaterial({map:cloth(),roughness:.93,side:T.DoubleSide}),'Hips');
+}
+
 export function gingham(parts,body){
  const pick=k=>parts.find(o=>o.name==='Wear_Cocoa_'+k);
  const top=pick('Halter'),bottom=pick('Briefs'),gold=pick('Gold'),pearl=pick('Pearls');
@@ -55,6 +88,7 @@ export function gingham(parts,body){
  }
  print(top,true);print(bottom,false);
  parts.splice(0,parts.length,top,bottom,gold,pearl);
+ gusset(accessory);
  const knots=[];
  // Thin gold bangle in the right forearm bind frame.
  const bangle=new T.TorusGeometry(.031,.0024,10,64);
