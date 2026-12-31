@@ -2,7 +2,7 @@ import * as T from 'three';
 
 // Fit only the narrow band occupied by the baked swimsuit. Sample across UV
 // seams in bind space. Keep both the source geometry and the animation intact.
-export function fitWardrobe(body){
+export function fitWardrobe(body,ivoryWorn){
  const {position,normal,uv}=body.geometry.attributes;
  const cells=new Map(),samples=[],size=.027;
  const key=(x,y,z)=>Math.floor(x/size)*10000+Math.floor(y/size)*100+Math.floor(z/size);
@@ -110,6 +110,18 @@ export function fitWardrobe(body){
  field(body.geometry,true);
  body.material.onBeforeCompile=shader=>{
   contour(shader);
+  // Cull only fully covered lining fragments inside the suit, leaving a
+  // strip of skin behind the leg binding and the waist cutouts.
+  shader.uniforms.ivoryWorn=ivoryWorn;
+  shader.vertexShader='varying vec3 liningPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nliningPoint=position;');
+  shader.fragmentShader='uniform bool ivoryWorn; varying vec3 liningPoint;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+   if(ivoryWorn && abs(liningPoint.x)<.21 && liningPoint.y>.926 && liningPoint.y<1.142){
+    float y=liningPoint.y;
+    float center=-.026+.086*(y-.9);
+    float angle=atan(abs(liningPoint.x),abs(liningPoint.z-center));
+    float opening=.46+6.9*(y-.925)+3.5*max(0.,y-.985)+6.*max(0.,y-1.01);
+    if(y>1.04||angle<opening-.095)discard;
+   }`);
   shader.vertexShader='attribute vec4 liningTint; varying vec4 baseTint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbaseTint=liningTint;');
   shader.fragmentShader='varying vec4 baseTint;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',`#include <map_fragment>

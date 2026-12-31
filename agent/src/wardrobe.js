@@ -13,7 +13,8 @@ export const garmentFiles=()=>[...PACKS.map(packUrl),...CLOTHS.map(clothUrl)];
 
 export function wardrobe(root,nodes,load,fit,drop){
  const body=nodes.Midnight,lining=body.material.map;
- const tailor=fitWardrobe(body);
+ const ivoryWorn={value:false};
+ const tailor=fitWardrobe(body,ivoryWorn);
  const bind=body.geometry.attributes.position.array.slice();
  const sage={parts:root.children.filter(o=>o.name.startsWith('Wear_Sage_')),map:lining,update(){}};
  tailor(sage.parts);
@@ -71,6 +72,7 @@ export function wardrobe(root,nodes,load,fit,drop){
   // Swap complete sets in one frame, including the matching opaque lining.
   for(const o of current.parts)o.visible=false;
   for(const o of next.parts){if(o.parent!==root)root.add(o);o.visible=true}
+  ivoryWorn.value=key==='ivory';
   body.material.map=next.map;
   current=next;
   putAway(key);

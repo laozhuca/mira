@@ -77,7 +77,7 @@ export function ivory(body,bind,map){
    const now=attr.position.array;
    for(let i=0;i<N;i++)for(let c=0;c<3;c++){
     let v=base[3*i+c];
-    for(let k=6*i;k<6*i+6;k++){const j=links[k]*3+c;v+=factors[k]*(now[j]-bind[j]+attr.hemOffset.array[j]*.8)}
+    for(let k=6*i;k<6*i+6;k++){const j=links[k]*3+c;v+=factors[k]*(now[j]-bind[j])}
     dst[3*i+c]=v;
    }
    if(stride){
@@ -106,7 +106,7 @@ export function ivory(body,bind,map){
  const bottom=new T.PlaneGeometry(1,1,84,36),bp=bottom.attributes.position;
  for(let j=0;j<=36;j++)for(let i=0;i<=84;i++){
   const u=i/42-1,t=j/36,b=sin(PI*t),k=j*85+i;
-  bp.setXYZ(k,u*(31-15*b),900-20*b,42-169*t-6*u*u*t);
+  bp.setXYZ(k,u*(26-13*b),900-11*b,29-132*t-(1-t)*u*u-13*u*u*t);
   bottom.attributes.uv.setXY(k,u,t*5);
  }
  bottom.computeVertexNormals();attach(bottom,fabric);
@@ -122,10 +122,17 @@ export function ivory(body,bind,map){
    const arm=curve(y,900,PI/2,1410,PI/2,1440,1.26,1495,1.055,1568,.96);
    const a=u*Math.min(leg,arm,PI/2-waist*(back?.43:.465));
    const pt=surface(y,back?Math.sign(a||1)*(PI-abs(a)):a);
-   if(y<970){
-    const f=smoothstep(y,928,970);
-    pt[0]=lerp((31+.81*(y-900))*u,pt[0],f);
-    pt[2]=lerp(back?-127-.36*(y-900)-6*u*u:42+.555*(y-900)-u*u*(y-900)*.08,pt[2],f);
+   if(y<993){
+    const f=smoothstep(y,947,993);
+    pt[0]=lerp((26+.74*(y-900))*u,pt[0],f);
+    pt[2]=lerp(back
+     ? curve(y,900,-103,920,-119,945,-130,975,-136,995,-137)-13*u*u
+     : curve(y,900,29,915,46,930,57,950,69,970,76,995,83)-u*u*(1+.19*(y-900)),pt[2],f);
+   }
+   // Pull the inner leg binding into the shallow crease at the thigh.
+   if(!back&&y<995){
+    const edgeDepth=curve(y,900,28,915,44,925,47,940,51,955,56,970,61,985,65,995,68);
+    pt[2]=lerp(pt[2],edgeDepth,smoothstep(abs(u),.66,1)*(1-smoothstep(y,970,995)));
    }
    pos.push(...pt);uv.push((pt[0]*.78+32*a)/33,y/34);
    if(!i)left.push(pt);if(i===cols)right.push(pt);if(j===rows)neck.push(pt);
@@ -135,7 +142,7 @@ export function ivory(body,bind,map){
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();attach(g,fabric,cols+1);
   for(const side of [left,right]){
-   cord(side.slice(0,28),1.6);cord(side.slice(50,76),1.7);cord(side.slice(101),1.7);
+   cord(side.slice(0,28),1.0);cord(side.slice(50,76),1.7);cord(side.slice(101),1.7);
   }
   collars.push(neck);cord(neck,1.8);edges.push([left.at(-1),right.at(-1)]);
  }

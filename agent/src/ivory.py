@@ -51,4 +51,26 @@ height=np.arange(900,1581,5)[:,None]
 mask=np.interp(height,[920,970,1100,1170,1310,1360,1470,1530],[0,.94,.94,0,0,.57,.57,0])
 sheet=gaussian_filter(t[:,1:],(3.25,1.95))
 t[:,1:]+=mask*(np.maximum(-1.4,sheet-t[:,1:])+.65)
+# Use the measured hip surface, not convex thigh sections or the raised
+# swimsuit seams. Average over a wider vertical span across the waistband.
+from scipy.interpolate import griddata
+grid=np.indices(hull.shape)
+sel=valid & (row<69)
+sample=griddata((row[sel],theta[sel]),radius[sel],tuple(grid),method="linear")
+sample=np.where(np.isfinite(sample),sample,hull)
+local=gaussian_filter(sample,(1.7,1.25))
+broad=gaussian_filter(sample,(6.6,3.0))
+mid=np.interp(height,[940,985,1110,1150],[0,1,1,0])
+hip=local+(broad-local)*mid+2.1
+# Hold a little tension over the center back.
+hip+=np.clip((hull-local)*.35,0,5)*np.clip((grid[1]-58)/5,0,1)
+# Retain contact clearance only around the exposed perimeter.
+angle=np.minimum(grid[1],64-grid[1])*np.pi/64
+edge=np.interp(height,[900,925,955,985,1010,1035],[.29,.46,.685,.9,1.16,np.pi/2])
+perimeter=np.clip((angle-edge+.27)/.18,0,1)*np.clip((1048-height)/13,0,1)
+perimeter=np.maximum(perimeter,np.clip((height-1115)/24,0,1))
+# Taper into a thin binding along the outer hips.
+clearance=1.55-.35*np.clip((angle-.85)*2,0,1)*np.clip((1070-height)/35,0,1)
+hip+=perimeter*np.maximum(0,t[:,1:]-hip-clearance)
+t[:,1:]+=np.interp(height,[900,940,1110,1160],[0,1,1,0])*(hip-t[:,1:])
 print(json.dumps(np.round(t*10).astype(int).tolist(),separators=(',',':')))
