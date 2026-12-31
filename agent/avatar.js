@@ -12,7 +12,7 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=33';
+import { loadRig } from './rig.js?v=34';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
@@ -93,6 +93,10 @@ export class Avatar {
     this.close = null;       // null: follow the scene; 0 all of her .. 1 .. 2 her face: chosen by the visitor
     this.framing = 0;
     this.talkTurn = 0;
+    this.idleQueue = [];
+    this.idleAction = null;
+    this.idleAfter = null;
+    this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     this.restAmount = this.restFrom = 1;
     this.circle = null;      // {start}: the camera's opening circle, while it lasts
     this.onEnter = this.onHello = () => {};
@@ -136,14 +140,56 @@ export class Avatar {
 
   // The four speech clips already animate wrists and fingertips. Fade the
   // resting motion with the same envelope as the body, even on interruption.
-  restHands(t) {
-    const target = !this.act || this.act.clip === ENTRANCE ? 1 : 0;
+  restHands(t, idleWeight) {
+    const target = !this.act || this.act.clip === ENTRANCE ? 1 - idleWeight : 0;
     const w = this.from ? ease(unit((t - this.changed) / FADE)) : 1;
     return this.restAmount = this.restFrom * (1 - w) + target * w;
   }
 
+  // Idle actions share the planted pose at both ends. Alternate small
+  // adjustments with longer gestures, with a quiet interval between them.
+  idleAt(t, pose) {
+    const ready = this.entered && !this.act && !this.circle && this.mood === 'idle'
+      && !this.tryOn && !this.reducedMotion.matches && !document.hidden;
+    if (!ready) this.idleAfter = null;
+    if (this.idleAction && !ready) {
+      // bodyAt already captured the last displayed pose on speech onset.
+      if (!this.act) this.play(null, t);
+      this.idleAction = null;
+    }
+    if (!ready) return;
+    if (this.idleAfter === null) this.idleAfter = t + 2 + Math.random();
+    if (!this.idleAction && t >= this.idleAfter) {
+      if (!this.idleQueue.length) {
+        const hands = Math.random() < .5 ? ['Inspect','Brush'] : ['Brush','Inspect'];
+        this.idleQueue = ['Shift', hands[0], 'Glance', hands[1], 'Shift', 'Glance'];
+      }
+      this.idleAction = {clip:this.idleQueue.shift(), start:t};
+    }
+    if (!this.idleAction) return;
+    const {clip,start} = this.idleAction, age = t - start;
+    if (age >= this.rig.clips[clip].duration) {
+      this.idleAction = null;
+      this.idleAfter = t + 1.8 + Math.random() * 3;
+      return;
+    }
+    const pulse = (a,b,c,d) => ease(unit((age-a)/(b-a))) * ease(unit((d-age)/(d-c)));
+    pose.idleWeight = pulse(0,.6,4.25,5);
+    if (clip === 'Glance') {
+      pose['Gaze Left'] = .63 * pulse(.12,.3,1.28,2.03);
+      pose['Gaze Right'] = .51 * pulse(1.97,2.16,3.27,3.93);
+    } else if (clip === 'Inspect') {
+      const watch = pulse(.22,.85,3.43,4.15);
+      pose['Gaze Down'] = .56 * watch;
+      pose['Gaze Right'] = .22 * watch;
+    } else if (clip === 'Brush') {
+      pose.hairTouch = pulse(1.45,1.96,2.67,3.45);
+    }
+    return this.rig.sample(clip, age);
+  }
+
   // Which body clip should be playing, and the pose it gives.
-  bodyAt(t, speaking) {
+  bodyAt(t, speaking, face) {
     const rig = this.rig;
     if (!this.entered) return rig.sample(ENTRANCE, 0);
     const act = this.act, age = act ? t - act.start : 0;
@@ -155,6 +201,8 @@ export class Avatar {
       if (active) this.play(['34','37','35','36'][this.talkTurn++ % 4], t);
       else if (act) this.play(null, t);
     } else if (talking && !active) this.play(null, t);
+    const idle = this.idleAt(t, face);
+    if (idle) return (this.shown = idle);
     let pose = this.act ? rig.sample(this.act.clip, t - this.act.start) : rig.sample('Idle', 0);
     const w = (t - this.changed) / FADE;
     if (this.from && w < 1) pose = rig.mix(this.from, pose, ease(unit(w)));
@@ -286,6 +334,7 @@ export class Avatar {
       goal['Pose Ah'] = 0.7 * l; goal['Pose Ee'] = 0.25 * l; goal['Jaw Open'] = 0.5 * l;
     }
 
+    const body = this.bodyAt(t, this.mood === "speaking" || talking, goal);
     // Ease toward the goal (fast for speech, slower for expressions).
     const pose = {};
     for (const n of this.names) {
@@ -306,8 +355,8 @@ export class Avatar {
     pose.nod = 0.007 * Math.cos(t * 0.9) + say * 0.008 * Math.cos(t * 2.1);
     pose.roll = 0.008 * Math.sin(t * 0.6) + (this.mood === 'listening' ? 0.035 : 0);
     pose['Hair Sway'] += 0.14 * (1 + Math.sin(t * 1.5));
-    pose['Gaze Left'] += 0.12 * Math.max(0, Math.tanh(4 * Math.sin(t * 0.9)));
-    pose['Gaze Right'] += 0.1 * Math.max(0, -Math.tanh(4 * Math.sin(t * 0.9)));
+    pose["Gaze Left"] += (1 - (goal.idleWeight || 0)) * 0.12 * Math.max(0, Math.tanh(4 * Math.sin(t * 0.9)));
+    pose["Gaze Right"] += (1 - (goal.idleWeight || 0)) * 0.1 * Math.max(0, -Math.tanh(4 * Math.sin(t * 0.9)));
     const ear = this.mood === 'listening' ? 0.6 : 0;
     pose['Ear R'] += ear + 0.29 * Math.pow(Math.max(0, Math.cos(t * 1.12 + 2)), 55);
     pose['Ear L'] += ear + 0.25 * Math.pow(Math.max(0, Math.cos(t * 0.83)), 60);
@@ -328,8 +377,10 @@ export class Avatar {
     const view = this.rig.view;
     view.yaw -= Math.round(view.yaw / (2 * Math.PI)) * 2 * Math.PI;
     if (this.home) { view.yaw *= Math.exp(-dt * 3); view.tilt *= Math.exp(-dt * 3); }
-    const body = this.bodyAt(t, this.mood === 'speaking' || talking);
-    const rest = this.restHands(t);
+    const rest = this.restHands(t, goal.idleWeight || 0);
+    this.hairContact ??= 0;
+    this.hairContact += ((goal.hairTouch || 0) - this.hairContact) * (1 - Math.exp(-dt * 13));
+    pose.hairTouch = this.hairContact;
     pose.frameDelta = dt;
     pose.followAmount = 1 - rest;
     if (rest > 0) {

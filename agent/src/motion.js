@@ -1,13 +1,16 @@
 import * as T from 'three';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import data from './motion.json';
+import actions from './idle.json';
 
 const ease=x=>T.MathUtils.smootherstep(x,0,1);
 const stride=3+4*data.bones.length;
-const frames=new Int16Array(gunzipSync(Uint8Array.from(atob(data.data),c=>c.charCodeAt(0))).buffer);
+const decode=source=>new Int16Array(gunzipSync(Uint8Array.from(atob(source.data),c=>c.charCodeAt(0))).buffer);
+const speech=decode(data),resting=decode(actions);
 const temp=new T.Quaternion(),next=new T.Quaternion();
 function read(key,t){
- const [start,count,fps]=data.clips[key];
+ const [start,count,fps]=actions.clips[key]??data.clips[key];
+ const frames=actions.clips[key]?resting:speech;
  const f=T.MathUtils.clamp(t*fps,0,count-1),i=Math.min(count-2,Math.floor(f));
  const a=(start+i)*stride,b=a+stride,w=f-i,out=new Float32Array(stride);
  for(let j=0;j<3;j++)out[j]=T.MathUtils.lerp(frames[a+j],frames[b+j],w)/20000;
@@ -30,6 +33,7 @@ export function motion(nodes,period){
  const duration=period+3.85;
  const clips={Elegant:{duration}};
  for(const key of ['34','35','36','37'])clips[key]={duration:5};
+ for(const [key,[,count,fps]] of Object.entries(actions.clips))clips[key]={duration:(count-1)/fps};
  function sample(key,t){
   if(key!=='Elegant')return {entry:duration,pose:key==='Idle'?idle:read(key,t)};
   const stop=t-period;

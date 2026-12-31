@@ -158,7 +158,7 @@ export async function loadRig(canvas,progress){
   root.updateMatrixWorld(true);
   const sole=lowest();
   if(Number.isFinite(sole)){root.position.y=rooms.ground-PRESS-sole;root.updateMatrixWorld(true)}
-  follow(pose.frameDelta??0,amount);
+  follow(pose.frameDelta??0,amount,pose.hairTouch);
   if(amount){update();clothes.update()}
   joints.update();
   ['Left','Right'].forEach((side,i)=>{
