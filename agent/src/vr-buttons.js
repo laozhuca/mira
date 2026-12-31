@@ -2,7 +2,8 @@ import * as T from 'three';
 
 // Buttons that float above each hand in VR, the same set for both. They stay put while the hand tilts up,
 // so a hand can press its own (one controller is enough); it can press the other hand's too, and with
-// bare hands a fingertip can touch them. menu: [{label, icon or image, pick or items, on}, ...]
+// bare hands a fingertip can touch them. They are hidden until A or B (X or Y) on that controller is
+// pushed, and again hides them; a bare hand has no such button, and shows them while it tilts up. menu: [{label, icon or image, pick or items, on}, ...]
 const RAD=Math.PI/180,ROWS=[50*RAD,34*RAD],STEP=15.5*RAD, // two rows of up to three, above the hand
  FAR=.34,SIZE=.078,RAISED=20*RAD,REACH=.16;
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -42,7 +43,7 @@ export function createButtons(origin,session,space,menu){
  const taken=new Set(),hands=new Map();
  function hand(side){
   if(hands.has(side))return hands.get(side);
-  const h={group:new T.Group(),pages:new Map(),page:null,yaw:null,raised:0,at:new T.Vector3(),ray:null,over:null,touched:false,shown:false};
+  const h={group:new T.Group(),pages:new Map(),page:null,yaw:null,raised:0,at:new T.Vector3(),ray:null,over:null,touched:false,shown:false,open:false,held:true};
   for(const [key,items] of pages)h.pages.set(key,items.map((item,i)=>{
    const face=new T.Mesh(plane,material({map:textures.get(item)})),rim=new T.Mesh(edge,material({map:frame}));
    face.renderOrder=31;rim.renderOrder=30;rim.position.z=-.001;
@@ -66,6 +67,9 @@ export function createButtons(origin,session,space,menu){
  function sees(h,frame,source,dt){
   const pose=frame.getPose(source.targetRaySpace,space);
   h.shown=!!pose;h.ray=null;
+  const bare=!!source.hand,held=!bare&&[4,5].some(i=>source.gamepad?.buttons[i]?.pressed);
+  if(held&&!h.held){h.open=!h.open;h.page=null;h.yaw=null}
+  h.held=held;
   if(!pose)return;
   const {position:p,orientation:o}=pose.transform;
   h.at.set(p.x,p.y,p.z);dir.set(0,0,-1).applyQuaternion(q.set(o.x,o.y,o.z,o.w));h.ray=dir.clone();
@@ -75,6 +79,7 @@ export function createButtons(origin,session,space,menu){
   const off=Math.atan2(Math.sin(yaw-h.yaw),Math.cos(yaw-h.yaw));
   if(Math.abs(pitch)<1.2&&(pitch<RAISED||Math.abs(off)>1))h.yaw+=off*(1-Math.exp(-dt*9));
   h.idle=pitch<RAISED?(h.idle||0)+dt:0;if(h.idle>6)h.page=null;
+  if(bare)h.open=h.idle<(h.open?1.5:.01);
   h.raised+=((pitch>RAISED-.1?1:0)-h.raised)*(1-Math.exp(-dt*10));
   for(const b of buttons(h)){
    const a=h.yaw+b.turn;b.at.set(-Math.sin(a)*Math.cos(b.up),Math.sin(b.up),-Math.cos(a)*Math.cos(b.up)).multiplyScalar(FAR).add(h.at);
@@ -94,7 +99,7 @@ export function createButtons(origin,session,space,menu){
  function pointed(source){
   const from=hands.get(source.handedness);if(!from?.shown||!from.ray)return null;
   let best=null,least=REACH;
-  for(const h of hands.values())if(h.shown)for(const b of buttons(h)){
+  for(const h of hands.values())if(h.shown&&h.open)for(const b of buttons(h)){
    dir.copy(b.at).sub(from.at);const away=dir.length();if(away>.9)continue;
    const angle=dir.angleTo(from.ray),wide=h===from?angle:angle*Math.max(1,away/FAR);
    if(wide<least){least=wide;best=[h,b]}
@@ -112,7 +117,7 @@ export function createButtons(origin,session,space,menu){
    const sources=[...session.inputSources].filter(s=>s.targetRayMode==='tracked-pointer'&&s.handedness!=='none');
    for(const s of sources)sees(hand(s.handedness),frame,s,dt);
    const over=new Set();for(const s of sources){
-    const h=hands.get(s.handedness),hit=pointed(s);if(hit)over.add(hit[1]);
+    const h=hands.get(s.handedness),hit=pointed(s);h.aims=!!hit;if(hit)over.add(hit[1]);
     if(!h.ray)continue;
     // the beam ends at the button it points at
     const long=hit?hit[1].at.distanceTo(h.at):.6,wide=hit?.003:.002;
@@ -122,13 +127,13 @@ export function createButtons(origin,session,space,menu){
    // a bare fingertip touches the other hand's buttons
    for(const s of sources){
     const h=hands.get(s.handedness),other=hands.get(s.handedness==='left'?'right':'left');
-    if(!h.tip||!h.shown||!other?.shown)continue;
+    if(!h.tip||!h.shown||!other?.shown||!other.open)continue;
     let near=null,far=.07;for(const b of buttons(other)){const d=tip.copy(h.tip).distanceTo(b.at);if(d<far){far=d;near=b}}
     if(near)over.add(near);
     if(!near)h.touched=false;else if(far<.035&&!h.touched){h.touched=true;press(other,near)}
    }
    for(const h of hands.values()){
-    h.group.visible=h.shown&&!hide;h.dot.visible=h.beam.visible=h.end.visible=h.shown;h.joints.visible=h.shown&&h.joints.count>0;
+    h.group.visible=h.shown&&h.open&&!hide;h.dot.visible=h.shown;h.beam.visible=h.end.visible=h.shown&&(h.open||h.aims);h.joints.visible=h.shown&&h.joints.count>0;
     if(h.joints.visible)h.dot.visible=false;
     const show=.55+.45*clamp(h.raised);
     for(const [key,list] of h.pages)for(const b of list){

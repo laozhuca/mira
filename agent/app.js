@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=54';
+import { Avatar } from './avatar.js?v=55';
 
 const $ = (id) => document.getElementById(id);
 const log = $('log'), statusEl = $('status'), micBtn = $('mic'), interimEl = $('interim');
@@ -185,8 +185,9 @@ setInterval(showBackground, 60000);
 // VR on Meta Quest (WebXR): the visitor stands in Mira's room, at her height even when seated.
 // Either stick walks, and the right one turns when pushed sideways; hold a grip to point at the floor
 // and let go to step there. A trigger talks. With bare hands the right pinch talks and the left one
-// points where to go. The same buttons float above both hands: tilt a hand up to point at one and
-// pull its trigger or pinch, or touch it with the other hand's fingertip.
+// points where to go. A or B (X or Y) shows and hides the menu above that hand; with bare hands it
+// shows while the hand tilts up. Point at a button and pull the trigger or pinch, or touch it with the
+// other hand's fingertip.
 const vrMenu = [
   { label: 'Room', icon: '🏠', items: SCENES.map((name, n) => ({ label: { room: 'Living room' }[name] || name[0].toUpperCase() + name.slice(1), image: `bg/small/${name}.jpg`, pick: () => setScene(n), on: () => scene === n })) },
   { label: 'Clothes', icon: '👗', items: Object.entries(outfits).map(([key, label]) => ({ label, image: `wardrobe/${key}.webp`, pick: () => dress(key), on: () => wearing === key })) },
