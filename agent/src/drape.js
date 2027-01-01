@@ -3,7 +3,7 @@ import * as T from 'three';
 // Loose cloth. A coarse net of points over a garment is simulated every frame: it has weight, it lags behind her and
 // swings on, it keeps its size, and it lies on her skin and on the floor. The detailed cloth hangs on the net; the graphics
 // card moves it, by the distance of each net point from where her bones alone would have carried it.
-const GRAVITY=9.81,STEP=1/90,DRAG=3.2,HOLD=3.4,BEND=.22;
+const GRAVITY=9.81,STEP=1/90,DRAG=7,HOLD=3.4,BEND=.22,LAG=.75,CALM=1.6;
 export function drape(mesh,body,bind,{nodes,tri,edges,across,skin:spots,touch,gap,reach,near,w,links,follow}){
  const n=nodes.length,g=mesh.geometry,place=g.attributes.position.array,J=g.attributes.skinIndex.array,W=g.attributes.skinWeight.array,skin=body.geometry.attributes.position;
  const rest=new Float32Array(n*3),x=new Float32Array(n*3),old=new Float32Array(n*3),goal=new Float32Array(n*3),was=new Float32Array(n*3),bare=new Float32Array(n*3);
@@ -15,7 +15,7 @@ export function drape(mesh,body,bind,{nodes,tri,edges,across,skin:spots,touch,ga
 
  // Her skin, as points with a direction; each net point rests on the three nearest of its twelve.
  const q=spots.length,sj=body.geometry.attributes.skinIndex.array,sw=body.geometry.attributes.skinWeight.array,sn=body.geometry.attributes.normal;
- const at=new Float32Array(q*3),had=new Float32Array(q*3),face=new Float32Array(q*3),pick=new Uint16Array(n*3),part=new Float32Array(n*3),TOUCH=12;
+ const at=new Float32Array(q*3),face=new Float32Array(q*3),pick=new Uint16Array(n*3),part=new Float32Array(n*3),TOUCH=12;
  const sx=Float32Array.from({length:q*3},(_,i)=>sn.getComponent(spots[i/3|0],i%3));
 
  // For the graphics card: a row of shifts and a row of turned normals.
@@ -54,7 +54,7 @@ export function drape(mesh,body,bind,{nodes,tri,edges,across,skin:spots,touch,ga
   }
  }
  function touchable(){
-  const s=skin.array;had.set(at);
+  const s=skin.array;
   for(let i=0;i<q;i++){
    const v=spots[i],a=3*i,X=s[3*v],Y=s[3*v+1],Z=s[3*v+2],U=sx[a],V=sx[a+1],N=sx[a+2];let px=0,py=0,pz=0,nx=0,ny=0,nz=0;
    for(let k=4*v;k<4*v+4;k++){
@@ -68,13 +68,14 @@ export function drape(mesh,body,bind,{nodes,tri,edges,across,skin:spots,touch,ga
  function nearest(){
   for(let i=0;i<n;i++){
    if(!give[i])continue;
-   const a=3*i,X=x[a]+goal[a]-was[a],Y=x[a+1]+goal[a+1]-was[a+1],Z=x[a+2]+goal[a+2]-was[a+2];
-   let d0=9,d1=9,d2=9,j0=0,j1=0,j2=0;
+   const a=3*i,X=x[a],Y=x[a+1],Z=x[a+2];
+   let d0=9,d1=9,d2=9,d3=9,j0=0,j1=0,j2=0;
    for(let k=TOUCH*i;k<TOUCH*i+TOUCH;k++){
     const j=touch[k],b=3*j,d=(at[b]-X)**2+(at[b+1]-Y)**2+(at[b+2]-Z)**2;
-    if(d<d0){d2=d1;j2=j1;d1=d0;j1=j0;d0=d;j0=j}else if(d<d1){d2=d1;j2=j1;d1=d;j1=j}else if(d<d2){d2=d;j2=j}
+    if(d<d0){d3=d2;d2=d1;j2=j1;d1=d0;j1=j0;d0=d;j0=j}else if(d<d1){d3=d2;d2=d1;j2=j1;d1=d;j1=j}else if(d<d2){d3=d2;d2=d;j2=j}else if(d<d3)d3=d;
    }
-   const u=1/(d0+1e-5),v=1/(d1+1e-5),w=1/(d2+1e-5),sum=u+v+w;
+   // A point's share fades out before another takes its place, so nothing jumps.
+   const u=(d3-d0)/(d0+1e-5),v=(d3-d1)/(d1+1e-5),w=(d3-d2)/(d2+1e-5),sum=u+v+w||1;
    pick[a]=j0;pick[a+1]=j1;pick[a+2]=j2;part[a]=u/sum;part[a+1]=v/sum;part[a+2]=w/sum;
   }
  }
@@ -97,54 +98,63 @@ export function drape(mesh,body,bind,{nodes,tri,edges,across,skin:spots,touch,ga
    x[a]+=p*dx;x[a+1]+=p*dy;x[a+2]+=p*dz;x[b]-=q*dx;x[b+1]-=q*dy;x[b+2]-=q*dz;
   }
  }
- // t runs from the last frame's pose to this one.
- function step(dt,t,t0,ground){
-  const drag=Math.exp(-DRAG*dt),hold=1-Math.exp(-HOLD*dt),fall=GRAVITY*dt*dt,pass=t-t0;
-  for(let i=0;i<n;i++){
-   const a=3*i;
-   for(let c=a;c<a+3;c++){
-    const to=was[c]+(goal[c]-was[c])*t,now=x[c];
-    if(!give[i]){x[c]=to;continue}
-    const with_=(goal[c]-was[c])*pass; // drag is towards the air that she carries along
-    x[c]+=with_+(now-old[c]-with_)*drag;old[c]=now;
-    if(c===a+1)x[c]-=fall;
-    x[c]+=(to-x[c])*hold;
-   }
+ function step(ground){
+  for(let a=0;a<3*n;a++){
+   if(!give[a/3|0]){x[a]=goal[a];continue}
+   const now=x[a];x[a]+=(now-old[a])*drag;old[a]=now;
+   if(a%3===1)x[a]-=fall;
+   x[a]+=(goal[a]-x[a])*hold;
   }
   keep(edges,size,.95,.45);keep(across,span,BEND,BEND);keep(edges,size,.95,.45);
   for(let i=0;i<n;i++){
    if(!give[i])continue;
-   const a=3*i,gx=was[a]+(goal[a]-was[a])*t,gy=was[a+1]+(goal[a+1]-was[a+1])*t,gz=was[a+2]+(goal[a+2]-was[a+2])*t;
+   const a=3*i,gx=goal[a],gy=goal[a+1],gz=goal[a+2];
    let dx=x[a]-gx,dy=x[a+1]-gy,dz=x[a+2]-gz;
    const l=Math.sqrt(dx*dx+dy*dy+dz*dz),most=free[i];
    if(l>.6*most){const s=most*(1-.4*Math.exp(-(l/most-.6)/.4))/l;dx*=s;dy*=s;dz*=s} // softly, up to its reach
-   let X=gx+dx,Y=gy+dy,Z=gz+dz,away=0,nx=0,ny=0,nz=0;
+   let X=gx+dx,Y=gy+dy,Z=gz+dz,away=0,least=.02,nx=0,ny=0,nz=0;
    for(let k=a;k<a+3;k++){
     const b=3*pick[k],f=part[k],u=face[b],v=face[b+1],w=face[b+2];
-    away+=f*((X-had[b]-(at[b]-had[b])*t)*u+(Y-had[b+1]-(at[b+1]-had[b+1])*t)*v+(Z-had[b+2]-(at[b+2]-had[b+2])*t)*w);nx+=f*u;ny+=f*v;nz+=f*w;
+    away+=f*((X-at[b])*u+(Y-at[b+1])*v+(Z-at[b+2])*w);least+=f*((gx-at[b])*u+(gy-at[b+1])*v+(gz-at[b+2])*w);nx+=f*u;ny+=f*v;nz+=f*w;
    }
-   if(away<room[i]){
-    const f=Math.min(.02,room[i]-away)/(nx*nx+ny*ny+nz*nz||1);X+=f*nx;Y+=f*ny;Z+=f*nz;
+   // In a tight fold (a raised arm) there is no room to keep: pushing there would only make the cloth tremble.
+   least=room[i]+2*Math.min(0,least);
+   if(away<least){
+    const f=Math.min(.02,least-away)/(nx*nx+ny*ny+nz*nz||1);X+=f*nx;Y+=f*ny;Z+=f*nz;
     // Cotton doesn't slide freely on skin: most of its movement along with her stays.
-    for(let c=a;c<a+3;c++)old[c]+=.3*((c===a?X:c===a+1?Y:Z)-old[c]-(goal[c]-was[c])*(t-t0));
+    for(let c=a;c<a+3;c++)old[c]+=.6*((c===a?X:c===a+1?Y:Z)-old[c]);
    }
    x[a]=X;x[a+1]=Math.max(Y,Math.min(gy,ground+.004));x[a+2]=Z;
   }
  }
- let fresh=true;
+ const drag=Math.exp(-DRAG*STEP),hold=1-Math.exp(-HOLD*STEP),fall=GRAVITY*STEP*STEP,pace=new Float32Array(n*3),shown=new Float32Array(n*4);
+ let fresh=true,due=0;
  return (dt,ground)=>{
   was.set(goal);carry();touchable();
   const jump=Math.hypot(goal[0]-was[0],goal[1]-was[1],goal[2]-was[2]);
-  if(fresh||jump>.35){was.set(goal);had.set(at);x.set(goal);old.set(goal);fresh=false;for(let k=0;k<90;k++){if(!(k%15))nearest();step(STEP,1,1,ground)}old.set(x)}
+  const first=fresh||jump>.35;
+  if(first){x.set(goal);old.set(goal);pace.fill(0);fresh=false;for(let k=0;k<90;k++){if(!(k%15))nearest();step(ground)}old.set(x)}
   else if(dt>0){
-   const steps=Math.max(1,Math.min(4,Math.round(dt/STEP))),h=Math.min(dt/steps,1/60);nearest();
-   for(let k=1;k<=steps;k++)step(h,k/steps,(k-1)/steps,ground);
+   // The cloth is carried along with her, and then pushed back by every change of pace: that is the lag and the swing.
+   // Changes as small as her breathing or swaying don't count, or it would never come to rest.
+   const ease=1-Math.exp(-dt/.05);
+   for(let a=0;a<3*n;a+=3){
+    let dx=0,dy=0,dz=0;const mx=goal[a]-was[a],my=goal[a+1]-was[a+1],mz=goal[a+2]-was[a+2];
+    dx=(mx/dt-pace[a])*ease;dy=(my/dt-pace[a+1])*ease;dz=(mz/dt-pace[a+2])*ease;pace[a]+=dx;pace[a+1]+=dy;pace[a+2]+=dz;
+    const f=(dx*dx+dy*dy+dz*dz)/(dt*dt),push=LAG*STEP*f/(f+CALM*CALM);
+    x[a]+=mx;x[a+1]+=my;x[a+2]+=mz;old[a]+=mx+dx*push;old[a+1]+=my+dy*push;old[a+2]+=mz+dz*push;
+   }
+   // Always the same step, however uneven the frames are: how far cloth sags would depend on it.
+   due=Math.min(due+dt,4*STEP);nearest();
+   for(;due>=STEP;due-=STEP)step(ground);
   }
   normals(x,now);normals(bare,out);
   back.setFromMatrix4(m.copy(mesh.matrixWorld).invert());const e=back.elements;
   const turn=(at,X,Y,Z)=>{data[at]=e[0]*X+e[3]*Y+e[6]*Z;data[at+1]=e[1]*X+e[4]*Y+e[7]*Z;data[at+2]=e[2]*X+e[5]*Y+e[8]*Z};
   for(let i=0;i<n;i++){const a=3*i;turn(4*i,x[a]-bare[a],x[a+1]-bare[a+1],x[a+2]-bare[a+2]);turn(4*(n+i),now[a]-out[a],now[a+1]-out[a+1],now[a+2]-out[a+2])}
   // Even out the shifts of neighbours, so that deep folds stay round.
+  // A few hundredths of a second of smoothing over time takes out any trembling.
+  const blend=first?1:1-Math.exp(-dt/.035);for(let a=0;a<4*n;a++)data[a]=shown[a]+=(data[a]-shown[a])*blend;
   for(let pass=0;pass<2;pass++){
   even.fill(0);times.fill(0);
   for(let k=0;k<edges.length;k+=2){const i=edges[k],j=edges[k+1];for(let c=0;c<3;c++){even[3*i+c]+=data[4*j+c];even[3*j+c]+=data[4*i+c]}times[i]++;times[j]++}
