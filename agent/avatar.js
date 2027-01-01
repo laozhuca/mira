@@ -12,12 +12,12 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=79';
+import { loadRig } from './rig.js?v=80';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
 const FULL = { target: 1.0, height: 2.4 }, CLOSE = { target: 1.6, height: 0.8 }, FACE = { target: 1.74, height: 0.5 };
-const ENTRANCE = 'Elegant', YOGA = 'Yoga', DANCE = 'Dance', SWAY = 'Sway', GROOVE = 'Groove', FADE = 0.6;
+const ENTRANCE = 'Elegant', YOGA = 'Yoga', DANCE = 'Dance', SWAY = 'Sway', GROOVE = 'Groove', CHEER = 'Cheer', FADE = 0.6;
 // Her yoga: when she sits with her eyes closed, in seconds from its start.
 const MEDITATE = [18.2, 23.3];
 const ease = (x) => x * x * (3 - 2 * x);
@@ -123,7 +123,7 @@ export class Avatar {
     this.changed = t;
   }
 
-  // Her yoga sequence (yoga.bin) or one of her dances (dance.bin, sway.bin, groove.bin), seen in full. She can talk meanwhile, without
+  // Her yoga sequence (yoga.bin) or one of her dances (dance.bin, sway.bin, groove.bin, cheer.bin), seen in full. She can talk meanwhile, without
   // leaving it. Resolves when she has finished, or stopped.
   async perform(clip) {
     await this.rig.learn[clip]();
@@ -142,7 +142,8 @@ export class Avatar {
   get inDance() { return this.act?.clip === DANCE; }
   get inSway() { return this.act?.clip === SWAY; }
   get inGroove() { return this.act?.clip === GROOVE; }
-  get inShow() { return this.inYoga || this.inDance || this.inSway || this.inGroove; }
+  get inCheer() { return this.act?.clip === CHEER; }
+  get inShow() { return this.inYoga || this.inDance || this.inSway || this.inGroove || this.inCheer; }
   stopShow() { if (this.inShow) this.play(null, (performance.now() - this.start) / 1000); }
 
   // The opening shot: once around her, dipping low and then rising, while closing in.

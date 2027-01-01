@@ -5,7 +5,7 @@ tilt of her hips as well.
 DIR/body.json is the dump that yoga.py describes; the first part, up to the turns of every bone, is the same as there."""
 import sys,os
 DIR=sys.argv[1];MADE=os.path.exists(DIR+'/hips.json');HIPS=__import__('json').load(open(DIR+'/hips.json')) if MADE else []
-GROOVE=isinstance(HIPS,dict);FRAMES,FPS=390 if GROOVE else 232 if MADE else 394,30
+GROOVE=isinstance(HIPS,dict);CHEER=sys.argv[2:]==['cheer'];FRAMES,FPS=807 if CHEER else 390 if GROOVE else 232 if MADE else 394,30
 import json,struct,numpy as np
 from scipy.spatial.transform import Rotation as R
 def load(f):
@@ -84,9 +84,14 @@ for s,(ul,ll,ft,toe,cl,ua,fa,ha,fing) in dict(Left=(2,3,6,8,74,75,76,78,dict(Pin
             c=C(b0+min(q,3))-C(b0+min(q,3)-1)
             put(s+'Hand'+n_+str(q),b0+q-1,aim(H.apply(m),c)*H)
 
+q_=[R.from_quat(rest[3+i*4:7+i*4]/32767) for i in range(len(names))];g_={};h_={} # her neck above her ankles in her usual stance
+for k in order: g_[k]=(g_[par[k]] if k in par else I)*q_[names.index(k)];h_[k]=h_[par[k]]+g_[par[k]].apply(off[k]) if k in par else np.zeros(3)
+NECK_=h_['Neck']-(h_['LeftFoot']+h_['RightFoot'])/2
 # The camera looked down on the studio a little: turn the capture until the floor under her feet is level.
 if MADE: # no floor to be seen: she stands as upright as Mira does
     v=(CP(110)-CP(1)).mean(0);r_=MP['Neck']-MP['Hips'];TILT=R.from_rotvec([np.arctan2(v[1],v[2])-np.arctan2(r_[1],r_[2])+np.deg2rad(1.5),0,0]);print('camera tilt',np.rad2deg(TILT.as_rotvec()[0]).round(1))
+elif CHEER: # the phone was held by hand, so the floor wanders: what is level comes from how she stands still at the start
+    foot_=dict(Left=CP(7),Right=CP(23));v=(CP(110)-(CP(4)+CP(20))/2)[5:45].mean(0);r_=NECK_;TILT=R.from_rotvec([np.arctan2(v[1],v[2])-np.arctan2(r_[1],r_[2]),0,0]);print('camera tilt',np.rad2deg(TILT.as_rotvec()[0]).round(1))
 else:
     foot_=dict(Left=CP(7),Right=CP(23))
     c_=np.concatenate([foot_[s] for s in foot_]);low=np.ones(len(c_),bool)
@@ -99,7 +104,7 @@ def cont(q):
 def smooth(q,s): return R.from_quat(gf(cont(q),s,axis=0,mode='nearest'))
 W={k:smooth(W[k],.9 if 'Hand' not in k else 1.5) for k in names}
 # the arms fly down fastest here, blurred in the video: a little more smoothing
-fast=np.exp(-((np.arange(F)-78)/7.)**2)*(not MADE)
+fast=np.exp(-((np.arange(F)-78)/7.)**2)*(not MADE and not CHEER)
 for k in names:
     if k[4:] in('Arm','ForeArm','Hand') or k[5:] in('Arm','ForeArm','Hand'): W[k]=W[k]*R.from_rotvec((W[k].inv()*smooth(W[k],2)).as_rotvec()*fast[:,None])
 E=lambda x:(lambda x:x*x*x*(x*(6*x-15)+10))(np.clip(x,0,1))
@@ -116,7 +121,7 @@ def ik(root,mid,tip,tgt,X,p):
     al=(A1*A1-C1*C1+L*L)/(2*L);pole=p[mid]-a;pole=u(pole-ax*(pole*ax).sum(1,keepdims=True))
     kn=a+ax*al+pole*np.sqrt(np.maximum(0,A1*A1-al*al));tp=a+ax*L
     X[root]=aim(p[mid]-a,kn-a)*X[root];X[mid]=aim(p[tip]-p[mid],tp-kn)*X[mid];return (L0-L).max()
-sides=('Left','Right')
+sides=('Left','Right');CLOSE=722;CHIN=[0,-.022,.115]
 # her usual stance
 q0={k:R.from_quat(rest[3+i*4:7+i*4]/32767) for i,k in enumerate(names)};h0=rest[:3]/20000
 W0={'Hips':q0['Hips']};p0={'Hips':h0}
@@ -182,12 +187,16 @@ if MADE:
 else:
     # When is a foot down? Seen from the camera it then hardly moves. (How far away she is, the capture knows less well.)
     cap={s:TILT.apply(foot_[s]) for s in sides};down={}
+    if CHEER: # ...and its height is that of the lower foot, over a second or so
+        from scipy.ndimage import minimum_filter1d
+        ground=gf(minimum_filter1d(np.minimum(cap['Left'][:,1],cap['Right'][:,1]),31),8)
     for s in sides:
-        v=np.linalg.norm(np.gradient(gf(cap[s][:,:2],1.2,axis=0),axis=0),axis=1)*FPS;up=cap[s][:,1]-np.percentile(cap[s][:,1],15)
-        d=(v<.28)&(up<.05);r=np.flatnonzero(np.diff(np.r_[0,d,0]));a=r.reshape(-1,2).tolist();j_=[]
+        v=np.linalg.norm(np.gradient(gf(cap[s][:,:2],1.2,axis=0),axis=0),axis=1)*FPS;up=cap[s][:,1]-(ground if CHEER else np.percentile(cap[s][:,1],15))
+        d=(v<(.4 if CHEER else .28))&(up<.05);r=np.flatnonzero(np.diff(np.r_[0,d,0]));a=r.reshape(-1,2).tolist();j_=[]
         for x in a:
             if j_ and x[0]-j_[-1][1]<3: j_[-1][1]=x[1]
             else: j_.append(x)
+        if CHEER: j_=[x for x in j_ if x[1]<CLOSE]+[[CLOSE,F]] # too near for her feet to be seen from here on: they stay put
         down[s]=[x for x in j_ if x[1]-x[0]>=5];print(s,'down',down[s])
     t=np.arange(F)
     win=lambda spans,r:np.max([np.zeros(F)]+[E((t-a+r)/r)*E((b-1+r-t)/r) for a,b in spans],0)
@@ -219,6 +228,8 @@ else:
     w=np.stack([on[s]+1e-4*np.exp(-low[s]*40+40*min(low[s].min(),0)) for s in sides]);l=np.stack([low[s] for s in sides])
     # of two standing feet the lower one carries her
     hip[:,1]-=gf((w*np.exp(-l*60)*l).sum(0)/(w*np.exp(-l*60)).sum(0),2.2)
+    if CHEER: # she also hops and runs on the spot: whatever the smoothing left in the air comes down
+        for q in(3,2.2): p=fk(W,hip);hip[:,1]-=gf(np.min([sole(s,W,p)-floor for s in sides],0),q)
     p=fk(W,hip);tg={}
     for s in sides:
         toe=p[s+'ToeBase'];g=np.zeros((F,3));tot=np.zeros(F)
@@ -227,12 +238,39 @@ else:
         g=g/np.maximum(tot,1e-9)[:,None];o=on[s][:,None];move=(g-toe)*o;move[:,1]=0
         lo=sole(s,W,p)-floor;move[:,1]=-lo*on[s]+np.maximum(0,-lo)*(1-on[s]);move[:,1]=gf(move[:,1],.8)
         tg[s]=p[s+'Foot']+move;print(s,'moved by at most',np.abs(move).max(0).round(3))
+    if CHEER: # she walks two metres away and back; Mira has less room, so she takes the same steps, shorter
+        d=(hip-hip.mean(0))*[.25,0,.62]+[0,0,(hip[:,2].mean()-h0[2])];d=gf(d,14,axis=0,mode='nearest');hip=hip-d;hip[:,[0,2]]=gf(hip[:,[0,2]],2.5,axis=0,mode='nearest') # a foot that lands doesn't stop her at once
+        for s in sides:
+            e=d.copy()
+            for a,b in down[s]: k=win([(a,b)],4)[:,None];e=e*(1-k)+d[a:b].mean(0)*k
+            tg[s]=tg[s]-e
     W1=dict(W);p=fk(W1,hip)
     for s in sides: print(s,'leg short by',ik(s+'UpLeg',s+'Leg',s+'Foot',tg[s],W1,p).round(3))
 
 if MADE and not GROOVE: # the dancer's hand is in her long hair; beside Mira's face it needs more room
     p=fk(W1,hip);ik('RightArm','RightForeArm','RightHand',p['RightHand']+(1-E((t-38)/16))[:,None]*[-.085,-.035,.015],W1,p)
-if GROOVE:
+if CHEER:
+    # Where one arm hides behind her, or both do, the capture guesses. (from, fully from, fully until, until, a, b): then her arm is
+    # held against her chest as it is at frame a, or goes from that to how it is at frame b.
+    HELD=dict(Right=[(-9,-8,65,70,64,64),(535,539,552,556,539,553),(662,669,703,709,64,64)],Left=[(-9,-8,65,70,64,64),(551,559,606,614,300,300),(662,669,733,739,64,64)])
+    for s in sides:
+        arm=[k for k in order if k in(s+'Shoulder',s+'Arm',s+'ForeArm') or k.startswith(s+'Hand')];chest=W['Spine2'];own={k:chest.inv()*W1[k] for k in arm}
+        for a,b,c,d,fa,fb in HELD[s]:
+            w=E((t-a)/(b-a))*E((d-t)/(d-c));e=E((t-b)/(c-b))
+            for k in arm: W1[k]=mixR(W1[k],chest*mixR(tile(own[k][fa],F),tile(own[k][fb],F),e),w)
+    # Her finger wags beside her face, and in the end both hands are under her chin, which the capture can't tell from in front of it.
+    # (frame, where her wrist is from her chin, where her elbow points), None leaves it to the capture.
+    finger=sum(np.linalg.norm(off['RightHandIndex'+str(i)]) for i in(1,2,3))+.022;gun=np.array([-.012,-.018,.03])-finger*u(np.array([.97,.2,.02]))
+    AT=dict(Right=[(708,None),(714,(-.175,-.10,.13),(-.6,-.9,-.1)),(728,(-.175,-.10,.13),(-.6,-.9,-.1)),(733,(-.16,-.15,.17),(-.6,-.9,-.1)),(739,(-.24,-.15,.10),(-.8,-.8,-.1)),(744,(-.23,-.06,.09),(-.9,-.6,0)),(749,gun,(-.85,-.7,.1)),(806,gun,(-.85,-.7,.1))],
+        Left=[(733,None),(738,(.26,-.42,.05),(.9,-.3,-.6)),(744,(.10,-.17,.13),(.5,-1,.1)),(750,(.022,-.075,.05),(.35,-1,.15)),(806,(.022,-.075,.05),(.35,-1,.15))])
+    for s in sides:
+        k_=[k for k in AT[s] if k[1] is not None];x_=[k[0] for k in k_];w=gf(np.interp(t,[k[0] for k in AT[s]],[float(k[1] is not None) for k in AT[s]]),1)[:,None]
+        at=gf(np.stack([np.interp(t,x_,[k[1][i] for k in k_]) for i in range(3)],1),1.5,axis=0,mode='nearest');po=np.stack([np.interp(t,x_,[k[2][i] for k in k_]) for i in range(3)],1)
+        p=fk(W1,hip);head=W1['Head']*MQ['Head'].inv();chin=gf(p['Head']+head.apply(CHIN),1.5,axis=0);A_,B_,C_=s+'Arm',s+'ForeArm',s+'Hand'
+        tgt=p[C_]*(1-w)+(chin+at)*w;a_=p[A_];A1,C1=np.linalg.norm(off[B_]),np.linalg.norm(off[C_]);L=np.linalg.norm(tgt-a_,axis=1,keepdims=True);ax=(tgt-a_)/L;L=np.minimum(L,(A1+C1)*.995)
+        flat_=lambda v:u(v-ax*(v*ax).sum(1,keepdims=True));q_=u(flat_(p[B_]-a_)*(1-w)+flat_(po)*w);al=(A1*A1-C1*C1+L*L)/(2*L);kn=a_+ax*al+q_*np.sqrt(np.maximum(0,A1*A1-al*al))
+        W1[A_]=aim(p[B_]-a_,kn-a_)*W1[A_];W1[B_]=aim(p[C_]-p[B_],a_+ax*L-kn)*W1[B_]
+if GROOVE or CHEER:
     # This dance is told with the hands, and the capture can't read fingers this small and blurred: it opens them, and often turns
     # the hand over. So these are read off the video by eye. TURN: (frame, where the hand points, where its back faces), in the
     # camera's directions (her left, up, towards it); None leaves it to the capture. SHAPE: (frame, hand shape or None).
@@ -251,6 +289,19 @@ if GROOVE:
             (252,(.1,1,-.05),(.3,.2,.93)),(258,(.05,1,-.05),(.3,.2,.93)),(264,(.45,.85,-.1),(.2,.3,.93)),(270,(.35,.93,0),(.1,.15,.98)),(276,(.1,1,0),(.1,.1,1)),(282,(.45,.8,-.25),(.2,.4,.88)),(288,(.4,.85,-.25),(.2,.4,.88)),
             (294,(.1,1,-.1),(.2,.2,.95)),(300,(.4,.9,.1),(.1,.05,1)),(308,None),(342,None),(348,(.75,.65,0),(0,.3,.95)),(353,None),(355,None),(360,(.75,.6,0),(0,.3,.95)),(366,(.72,.65,0),(0,.3,.95)),(371,None),(389,None)])
     SHAPE=[(46,None),(51,'open'),(75,'open'),(80,None),(96,None),(100,'point'),(165,'point'),(171,None),(184,None),(189,'open'),(213,'open'),(218,None),(234,None),(238,'point'),(249,'point'),(254,'heart'),(304,'heart'),(308,None),(312,None),(317,'heart'),(389,'heart')]
+    if CHEER: # a thumb to the side and over her head, fists, a finger that points away and then at her temple, and so on
+        POINTS.update(fist=dict(Index=(76,96,55,1),Middle=(80,98,58,0),Ring=(84,98,58,-1),Pinky=(86,96,56,-3),Thumb=((.74,.35,.58),(.62,-.3,.72),(.45,-.72,.53))),
+            thumb=dict(Index=(74,96,55,1),Middle=(80,98,58,0),Ring=(84,98,58,-1),Pinky=(86,96,56,-3),Thumb=((.5,.84,.2),(.3,.95,.05),(.22,.97,0))),
+            gun=dict(Index=(2,5,3,1),Middle=(74,92,52,0),Ring=(80,96,56,-1),Pinky=(84,94,54,-3),Thumb=((.5,.84,.2),(.3,.95,.02),(.2,.98,-.03))))
+        fwd=(0,0,-1);pump=((0,.65,.75),(0,.75,-.65));side_=((-.12,.12,1),(0,-1,.12));over=((0,.1,1),(.35,.93,-.1));chin_=((.97,.2,.02),(0,.05,1));under=((.66,.08,.75),(0,1,-.1))
+        TURN=dict(Right=[(72,None),(79,*side_),(94,*side_),(100,(-.2,-.05,1),(-.1,-1,0)),(106,(0,.1,1),(-.55,.83,0)),(112,*over),(119,*over),(124,(0,.5,.85),(.1,.85,-.5)),(130,*pump),(137,*pump),(142,None),(173,None),(180,(.1,.9,.4),(-.1,.4,-.9)),(186,(-.5,.8,.2),(-.6,-.5,-.5)),(192,(-.9,.4,.1),(-.35,-.9,.1)),
+                (204,(-1,.1,.1),(0,-1,.1)),(210,(-1,0,.2),(0,-1,.1)),(216,(-.85,.15,.5),(0,-1,.2)),(222,None),(231,None),(236,(.3,.95,.1),fwd),(240,(.5,.85,.1),fwd),(246,(-.75,.65,.1),fwd),(252,(-.95,.3,.1),fwd),(258,(-.85,.5,.1),fwd),(264,(-.92,.38,.1),fwd),(270,(-.85,.5,.1),fwd),
+                (276,(.45,.88,0),fwd),(282,(.5,.85,0),fwd),(288,(.55,.83,0),fwd),(294,(-.8,.6,.1),fwd),(300,(-.97,.2,.1),fwd),(306,(-.95,.25,.1),fwd),(312,(-.3,.95,.1),fwd),(318,(.6,.8,0),fwd),(324,(-.9,.4,.1),fwd),(330,(-.25,.95,.1),fwd),(336,(.6,.8,0),fwd),(341,None),
+                (613,None),(618,(-.9,.3,.2),(-.3,-.95,.1)),(621,(-.8,.6,.2),(-.3,-.9,-.2)),(626,None),(708,None),(714,(-.28,.95,.05),(0,.05,-1)),(720,(-.46,.88,.05),(0,.05,-1)),(726,(-.3,.95,.05),(0,.05,-1)),(732,(.05,.85,.5),(-.5,.35,-.7)),(739,(0,.95,.25),(-.7,.1,-.6)),(744,(.35,.9,.2),(-.9,.3,.2)),(749,*chin_),(806,*chin_)],
+            Left=[(737,None),(741,(-.1,.9,.3),(.3,0,1)),(745,(.3,.9,.3),(-.8,.3,.5)),(751,*under),(806,*under)])
+        SHAPES=dict(Right=[(72,None),(78,'thumb'),(119,'thumb'),(125,'fist'),(178,'fist'),(184,None),(190,'open'),(220,'open'),(226,None),(234,'open'),(240,'point'),(337,'point'),(342,None),(350,'open'),(395,'open'),(401,'fist'),(405,'fist'),(410,None),(427,None),(431,'fist'),(494,'fist'),(500,'open'),(514,'open'),(520,None),
+                (584,None),(588,'point'),(611,'point'),(617,'open'),(625,'open'),(630,None),(709,None),(713,'point'),(737,'point'),(747,'gun'),(806,'gun')],
+            Left=[(427,None),(431,'fist'),(494,'fist'),(500,None),(739,None),(746,'open'),(806,'open')])
     from scipy.spatial.transform import Slerp
     def track(keys,make,blank):
         w=gf(np.interp(t,[k[0] for k in keys],[float(k[1] is not None) for k in keys]),1);k_=[k for k in keys if k[1] is not None]
@@ -268,11 +319,15 @@ if GROOVE:
         for fn in('Index','Middle','Ring','Pinky','Thumb'):
             bones=[s+'Hand'+fn+str(i) for i in(1,2,3)];dirs=[u(MP[bones[1]]-MP[bones[0]]),u(MP[bones[2]]-MP[bones[1]])];dirs.append(u(2*dirs[1]-dirs[0]) if fn!='Thumb' else dirs[1])
             for i,k in enumerate(bones):
-                def shaped(key):
+                def shaped(key,i=i,fn=fn):
                     v=POINTS[key[1]][fn]
                     if fn=='Thumb': return aim(dirs[i],u(F_*v[i][0]+T_*v[i][1]-K_*v[i][2]))
                     a0=np.rad2deg(np.arctan2(-dirs[i]@K_,dirs[i]@F_));side_=np.rad2deg(np.arctan2(dirs[i]@T_,dirs[i]@F_))
                     return R.from_rotvec(bend*np.deg2rad(sum(v[:i+1])-a0))*R.from_rotvec(np.cross(F_,T_)*np.deg2rad(v[3]-side_))
+                if CHEER: # joint by joint, each against the one before: a closed finger has turned by more than half a circle in all
+                    if i==0: was=old=now_=H;make=shaped
+                    else: make=lambda key,a=before,b=shaped: a(key).inv()*b(key)
+                    q,w=track(SHAPES[s],make,None);own=W1[k]*MQ[k].inv();now_=now_*mixR(old.inv()*own,q,w);old=own;before=shaped;W1[k]=now_*MQ[k];continue
                 q,w=track(SHAPE,shaped,None);W1[k]=mixR(W1[k],H*q*MQ[k],w)
         # How far that turns her forearm: none when the thumb lies in the plane in which the elbow bends, about a right angle at most
         # either way. Where it is more, her elbow swings a little round the line from shoulder to wrist
@@ -291,6 +346,7 @@ if GROOVE:
         for k in names:
             if k.startswith(s+'Hand'): W1[k]=less*W1[k]
         ax,into,flat_,ang,hd,v=forearm();print(s,'after',np.rad2deg(v)[::6].round().astype(int).tolist())
+        if CHEER: j_=np.flatnonzero(np.abs(np.diff(v))>.6);print(s,'forearm turns fast at',[(int(x),int(np.rad2deg(v[x])),int(np.rad2deg(v[x+1]))) for x in j_])
         half=R.from_rotvec(ax*(-o_*gf(v,2)*.5)[:,None]).apply(into);now=flat_(D_(s+'ForeArm').apply(z0));W1[s+'ForeArm']=R.from_rotvec(ax*ang(now,half)[:,None])*W1[s+'ForeArm']
 # In from her usual stance, and back to it: first one foot steps, then the other, and her arms swing along.
 IN,OUT=34,44
@@ -354,7 +410,11 @@ for it in range(9):
             pts=np.stack([p[s+'Hand'+k][f] for k in('','Middle1','Index1','Pinky1','Middle3','Index3','Pinky3')]);dd,i=tree.query(pts,3)
             if dd.min()>.16: continue
             d=((pts[:,None]-o[i])*n[i]).sum(-1).mean(1);j=d.argmin();deep[s][f]=d[j]-CLEAR
-            if d[j]<CLEAR: push[s][f]=u(n[i[j]].mean(0))*(CLEAR-d[j])
+            if d[j]<CLEAR:
+                away=u(n[i[j]].mean(0))
+                if CHEER: # her hand rests on her hip: outwards from the middle of her, as the nearest skin may be on the wrong side of it
+                    c_=pts[j]-(p['Hips'][f]+(p['Spine2'][f]-p['Hips'][f])*np.clip((pts[j][1]-p['Hips'][f][1])/(p['Spine2'][f][1]-p['Hips'][f][1]),0,1));c_[1]=0;away=u(u(c_)+.3*away*[1,0,1])
+                push[s][f]=away*(CLEAR-d[j])
     print('hands too deep',{s:(deep[s].min().round(3),int((deep[s]<-.004).sum())) for s in sides})
     for s in sides:
         m_=np.linalg.norm(push[s],axis=1);g=gf(push[s],3,axis=0);k=np.maximum(1,np.max(m_)/max(1e-6,np.linalg.norm(g,axis=1).max()));ik(s+'Arm',s+'ForeArm',s+'Hand',p[s+'Hand']+g*min(k,1.6),Wf,p)
@@ -364,7 +424,7 @@ q[1:]*=np.cumprod(np.sign((q[1:]*q[:-1]).sum(-1,keepdims=True)),0)
 step=np.rad2deg(2*np.arccos(np.clip(np.abs((q[1:]*q[:-1]).sum(-1)),0,1)));i=np.unravel_index(step.argmax(),step.shape);print('fastest joint',step.max().round(1),'deg/frame',names[i[1]],'at',i[0])
 row=np.c_[hf*20000,q.reshape(N,-1)*32767].round();assert np.abs(row).max()<32768;row=row.astype('<i2');row[0]=rest
 e2=np.sign((row[-1,3:].reshape(-1,4).astype(float)*rest[3:].reshape(-1,4)).sum(1));r_=rest.copy();r_[3:]=(rest[3:].reshape(-1,4)*e2[:,None]).ravel();row[-1]=r_
-out=gzip.compress(np.diff(row,axis=0,prepend=0).astype('<i2').T.tobytes(),9,mtime=0);open('groove.bin' if GROOVE else 'sway.bin' if MADE else 'dance.bin','wb').write(out);print('frames',N,'bytes',len(out),'hip x',hf[:,0].min().round(2),hf[:,0].max().round(2),'z',hf[:,2].min().round(2),hf[:,2].max().round(2))
+out=gzip.compress(np.diff(row,axis=0,prepend=0).astype('<i2').T.tobytes(),9,mtime=0);open('groove.bin' if GROOVE else 'sway.bin' if MADE else 'cheer.bin' if CHEER else 'dance.bin','wb').write(out);print('frames',N,'bytes',len(out),'hip x',hf[:,0].min().round(2),hf[:,0].max().round(2),'z',hf[:,2].min().round(2),hf[:,2].max().round(2))
 # how evenly everything moves
 for k in('LeftHand','RightHand','Hips','Head'):
     a=np.linalg.norm(np.diff(p[k],3,axis=0),axis=1)*1000;print(k,'jerk mm/frame^3: usual',np.median(a).round(1),'most',a.max().round(1),'at',int(a.argmax()))
