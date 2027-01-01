@@ -5,7 +5,7 @@ tilt of her hips as well.
 DIR/body.json is the dump that yoga.py describes; the first part, up to the turns of every bone, is the same as there."""
 import sys,os
 DIR=sys.argv[1];MADE=os.path.exists(DIR+'/hips.json');HIPS=__import__('json').load(open(DIR+'/hips.json')) if MADE else []
-GROOVE=isinstance(HIPS,dict);CHEER=sys.argv[2:]==['cheer'];FRAMES,FPS=807 if CHEER else 390 if GROOVE else 232 if MADE else 394,30
+GROOVE=isinstance(HIPS,dict);CHEER=sys.argv[2:]==['cheer'];FRAMES,FPS=702 if CHEER else 390 if GROOVE else 232 if MADE else 394,30
 import json,struct,numpy as np
 from scipy.spatial.transform import Rotation as R
 def load(f):
@@ -121,7 +121,7 @@ def ik(root,mid,tip,tgt,X,p):
     al=(A1*A1-C1*C1+L*L)/(2*L);pole=p[mid]-a;pole=u(pole-ax*(pole*ax).sum(1,keepdims=True))
     kn=a+ax*al+pole*np.sqrt(np.maximum(0,A1*A1-al*al));tp=a+ax*L
     X[root]=aim(p[mid]-a,kn-a)*X[root];X[mid]=aim(p[tip]-p[mid],tp-kn)*X[mid];return (L0-L).max()
-sides=('Left','Right');CLOSE=722;CHIN=[0,-.022,.115]
+sides=('Left','Right')
 # her usual stance
 q0={k:R.from_quat(rest[3+i*4:7+i*4]/32767) for i,k in enumerate(names)};h0=rest[:3]/20000
 W0={'Hips':q0['Hips']};p0={'Hips':h0}
@@ -196,7 +196,7 @@ else:
         for x in a:
             if j_ and x[0]-j_[-1][1]<3: j_[-1][1]=x[1]
             else: j_.append(x)
-        if CHEER: j_=[x for x in j_ if x[1]<CLOSE]+[[CLOSE,F]] # too near for her feet to be seen from here on: they stay put
+        if CHEER: j_=[x for x in j_ if x[1]<690]+[[min([690]+[x[0] for x in j_ if x[1]>=690]),F]] # too near for her feet to be seen at the end: they stay put
         down[s]=[x for x in j_ if x[1]-x[0]>=5];print(s,'down',down[s])
     t=np.arange(F)
     win=lambda spans,r:np.max([np.zeros(F)]+[E((t-a+r)/r)*E((b-1+r-t)/r) for a,b in spans],0)
@@ -252,24 +252,12 @@ if MADE and not GROOVE: # the dancer's hand is in her long hair; beside Mira's f
 if CHEER:
     # Where one arm hides behind her, or both do, the capture guesses. (from, fully from, fully until, until, a, b): then her arm is
     # held against her chest as it is at frame a, or goes from that to how it is at frame b.
-    HELD=dict(Right=[(-9,-8,65,70,64,64),(535,539,552,556,539,553),(662,669,703,709,64,64)],Left=[(-9,-8,65,70,64,64),(551,559,606,614,300,300),(662,669,733,739,64,64)])
+    HELD=dict(Right=[(-9,-8,65,70,64,64),(535,539,552,556,539,553),(662,669,F+8,F+9,64,64)],Left=[(-9,-8,65,70,64,64),(551,559,606,614,300,300),(662,669,F+8,F+9,64,64)])
     for s in sides:
         arm=[k for k in order if k in(s+'Shoulder',s+'Arm',s+'ForeArm') or k.startswith(s+'Hand')];chest=W['Spine2'];own={k:chest.inv()*W1[k] for k in arm}
         for a,b,c,d,fa,fb in HELD[s]:
             w=E((t-a)/(b-a))*E((d-t)/(d-c));e=E((t-b)/(c-b))
             for k in arm: W1[k]=mixR(W1[k],chest*mixR(tile(own[k][fa],F),tile(own[k][fb],F),e),w)
-    # Her finger wags beside her face, and in the end both hands are under her chin, which the capture can't tell from in front of it.
-    # (frame, where her wrist is from her chin, where her elbow points), None leaves it to the capture.
-    finger=sum(np.linalg.norm(off['RightHandIndex'+str(i)]) for i in(1,2,3))+.022;gun=np.array([-.012,-.018,.03])-finger*u(np.array([.97,.2,.02]))
-    AT=dict(Right=[(708,None),(714,(-.175,-.10,.13),(-.6,-.9,-.1)),(728,(-.175,-.10,.13),(-.6,-.9,-.1)),(733,(-.16,-.15,.17),(-.6,-.9,-.1)),(739,(-.24,-.15,.10),(-.8,-.8,-.1)),(744,(-.23,-.06,.09),(-.9,-.6,0)),(749,gun,(-.85,-.7,.1)),(806,gun,(-.85,-.7,.1))],
-        Left=[(733,None),(738,(.26,-.42,.05),(.9,-.3,-.6)),(744,(.14,-.20,.16),(.4,-1,.3)),(750,(.11,-.075,.155),(.15,-1,.45)),(806,(.11,-.075,.155),(.15,-1,.45))])
-    for s in sides:
-        k_=[k for k in AT[s] if k[1] is not None];x_=[k[0] for k in k_];w=gf(np.interp(t,[k[0] for k in AT[s]],[float(k[1] is not None) for k in AT[s]]),1)[:,None]
-        at=gf(np.stack([np.interp(t,x_,[k[1][i] for k in k_]) for i in range(3)],1),1.5,axis=0,mode='nearest');po=np.stack([np.interp(t,x_,[k[2][i] for k in k_]) for i in range(3)],1)
-        p=fk(W1,hip);head=W1['Head']*MQ['Head'].inv();chin=gf(p['Head']+head.apply(CHIN),1.5,axis=0);A_,B_,C_=s+'Arm',s+'ForeArm',s+'Hand'
-        tgt=p[C_]*(1-w)+(chin+at)*w;a_=p[A_];A1,C1=np.linalg.norm(off[B_]),np.linalg.norm(off[C_]);L=np.linalg.norm(tgt-a_,axis=1,keepdims=True);ax=(tgt-a_)/L;L=np.minimum(L,(A1+C1)*.995)
-        flat_=lambda v:u(v-ax*(v*ax).sum(1,keepdims=True));q_=u(flat_(p[B_]-a_)*(1-w)+flat_(po)*w);al=(A1*A1-C1*C1+L*L)/(2*L);kn=a_+ax*al+q_*np.sqrt(np.maximum(0,A1*A1-al*al))
-        W1[A_]=aim(p[B_]-a_,kn-a_)*W1[A_];W1[B_]=aim(p[C_]-p[B_],a_+ax*L-kn)*W1[B_]
 if GROOVE or CHEER:
     # This dance is told with the hands, and the capture can't read fingers this small and blurred: it opens them, and often turns
     # the hand over. So these are read off the video by eye. TURN: (frame, where the hand points, where its back faces), in the
@@ -290,18 +278,17 @@ if GROOVE or CHEER:
             (294,(.1,1,-.1),(.2,.2,.95)),(300,(.4,.9,.1),(.1,.05,1)),(308,None),(342,None),(348,(.75,.65,0),(0,.3,.95)),(353,None),(355,None),(360,(.75,.6,0),(0,.3,.95)),(366,(.72,.65,0),(0,.3,.95)),(371,None),(389,None)])
     SHAPE=[(46,None),(51,'open'),(75,'open'),(80,None),(96,None),(100,'point'),(165,'point'),(171,None),(184,None),(189,'open'),(213,'open'),(218,None),(234,None),(238,'point'),(249,'point'),(254,'heart'),(304,'heart'),(308,None),(312,None),(317,'heart'),(389,'heart')]
     if CHEER: # a thumb to the side and over her head, fists, a finger that points away and then at her temple, and so on
-        POINTS.update(cup=dict(Index=(0,8,6,16),Middle=(12,16,10,3),Ring=(14,16,10,-9),Pinky=(4,10,8,-26),Thumb=((.55,.8,.2),(.72,.66,.15),(.8,.55,.1))),fist=dict(Index=(76,96,55,1),Middle=(80,98,58,0),Ring=(84,98,58,-1),Pinky=(86,96,56,-3),Thumb=((.74,.35,.58),(.62,-.3,.72),(.45,-.72,.53))),
-            thumb=dict(Index=(74,96,55,1),Middle=(80,98,58,0),Ring=(84,98,58,-1),Pinky=(86,96,56,-3),Thumb=((.5,.84,.2),(.3,.95,.05),(.22,.97,0))),
-            gun=dict(Index=(2,5,3,1),Middle=(74,92,52,0),Ring=(80,96,56,-1),Pinky=(84,94,54,-3),Thumb=((.5,.84,.2),(.3,.95,.02),(.2,.98,-.03))))
-        fwd=(0,0,-1);pump=((0,.65,.75),(0,.75,-.65));side_=((-.12,.12,1),(0,-1,.12));over=((0,.1,1),(.35,.93,-.1));chin_=((.97,.2,.02),(0,.05,1));under=((-.3,.17,-.93),(0,-1,-.15)) # her palm up under her chin, thumb in front
+        POINTS.update(fist=dict(Index=(76,96,55,1),Middle=(80,98,58,0),Ring=(84,98,58,-1),Pinky=(86,96,56,-3),Thumb=((.74,.35,.58),(.62,-.3,.72),(.45,-.72,.53))),
+            thumb=dict(Index=(74,96,55,1),Middle=(80,98,58,0),Ring=(84,98,58,-1),Pinky=(86,96,56,-3),Thumb=((.5,.84,.2),(.3,.95,.05),(.22,.97,0))))
+        fwd=(0,0,-1);pump=((0,.65,.75),(0,.75,-.65));side_=((-.12,.12,1),(0,-1,.12));over=((0,.1,1),(.35,.93,-.1));
         TURN=dict(Right=[(72,None),(79,*side_),(94,*side_),(100,(-.2,-.05,1),(-.1,-1,0)),(106,(0,.1,1),(-.55,.83,0)),(112,*over),(119,*over),(124,(0,.5,.85),(.1,.85,-.5)),(130,*pump),(137,*pump),(142,None),(173,None),(180,(.1,.9,.4),(-.1,.4,-.9)),(186,(-.5,.8,.2),(-.6,-.5,-.5)),(192,(-.9,.4,.1),(-.35,-.9,.1)),
                 (204,(-1,.1,.1),(0,-1,.1)),(210,(-1,0,.2),(0,-1,.1)),(216,(-.85,.15,.5),(0,-1,.2)),(222,None),(231,None),(236,(.3,.95,.1),fwd),(240,(.5,.85,.1),fwd),(246,(-.75,.65,.1),fwd),(252,(-.95,.3,.1),fwd),(258,(-.85,.5,.1),fwd),(264,(-.92,.38,.1),fwd),(270,(-.85,.5,.1),fwd),
                 (276,(.45,.88,0),fwd),(282,(.5,.85,0),fwd),(288,(.55,.83,0),fwd),(294,(-.8,.6,.1),fwd),(300,(-.97,.2,.1),fwd),(306,(-.95,.25,.1),fwd),(312,(-.3,.95,.1),fwd),(318,(.6,.8,0),fwd),(324,(-.9,.4,.1),fwd),(330,(-.25,.95,.1),fwd),(336,(.6,.8,0),fwd),(341,None),
-                (613,None),(618,(-.9,.3,.2),(-.3,-.95,.1)),(621,(-.8,.6,.2),(-.3,-.9,-.2)),(626,None),(708,None),(714,(-.28,.95,.05),(0,.05,-1)),(720,(-.46,.88,.05),(0,.05,-1)),(726,(-.3,.95,.05),(0,.05,-1)),(732,(.05,.85,.5),(-.5,.35,-.7)),(739,(0,.95,.25),(-.7,.1,-.6)),(744,(.35,.9,.2),(-.9,.3,.2)),(749,*chin_),(806,*chin_)],
-            Left=[(737,None),(741,(-.1,.9,.35),(.9,.1,-.3)),(745,(-.25,.95,-.1),(.3,-.1,-.95)),(750,*under),(806,*under)])
+                (613,None),(618,(-.9,.3,.2),(-.3,-.95,.1)),(621,(-.8,.6,.2),(-.3,-.9,-.2)),(626,None)],
+            Left=[(F,None),(F+8,(0,1,0),fwd),(F+9,(0,1,0),fwd)]) # the capture has her left hand right throughout
         SHAPES=dict(Right=[(72,None),(78,'thumb'),(119,'thumb'),(125,'fist'),(178,'fist'),(184,None),(190,'open'),(220,'open'),(226,None),(234,'open'),(240,'point'),(337,'point'),(342,None),(350,'open'),(395,'open'),(401,'fist'),(405,'fist'),(410,None),(427,None),(431,'fist'),(494,'fist'),(500,'open'),(514,'open'),(520,None),
-                (584,None),(588,'point'),(611,'point'),(617,'open'),(625,'open'),(630,None),(709,None),(713,'point'),(737,'point'),(747,'gun'),(806,'gun')],
-            Left=[(427,None),(431,'fist'),(494,'fist'),(500,None),(739,None),(746,'cup'),(806,'cup')])
+                (584,None),(588,'point'),(611,'point'),(617,'open'),(625,'open'),(630,None)],
+            Left=[(427,None),(431,'fist'),(494,'fist'),(500,None)])
     from scipy.spatial.transform import Slerp
     def track(keys,make,blank):
         w=gf(np.interp(t,[k[0] for k in keys],[float(k[1] is not None) for k in keys]),1);k_=[k for k in keys if k[1] is not None]
