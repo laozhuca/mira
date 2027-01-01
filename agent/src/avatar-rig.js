@@ -227,7 +227,7 @@ export async function loadRig(canvas,progress){
  const lesson=(key,file,fps)=>lessons[key]??=load(new URL(file,import.meta.url).href).then(r=>r.arrayBuffer())
   .then(b=>performanceRig.learn(key,new Int16Array(gunzipSync(new Uint8Array(b)).buffer),fps))
   .catch(e=>{lessons[key]=null;throw e});
- const learn={Yoga:()=>lesson('Yoga','./yoga.bin?v=1',24),Dance:()=>lesson('Dance','./dance.bin?v=1',30)};
+ const learn={Yoga:()=>lesson('Yoga','./yoga.bin?v=1',24),Dance:()=>lesson('Dance','./dance.bin?v=2',30)};
  // Put every room and outfit on disk, one at a time, so that a change needs no download.
  const keep=async when=>{for(const url of [...rooms.files(when),...garmentFiles()])await save(url).catch(()=>{})};
  const rig={view,keep,learn,wear:clothes.wear,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
