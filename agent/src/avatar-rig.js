@@ -250,7 +250,7 @@ export async function loadRig(canvas,progress){
  const lesson=(key,file,fps)=>lessons[key]??=load(new URL(file,import.meta.url).href).then(r=>r.arrayBuffer())
   .then(b=>performanceRig.learn(key,new Int16Array(gunzipSync(new Uint8Array(b)).buffer),fps))
   .catch(e=>{lessons[key]=null;throw e});
- const MOVES={Yoga:['./yoga.bin?v=1',24],Dance:['./dance.bin?v=1',30],Sway:['./sway.bin?v=2',30],Groove:['./groove.bin?v=3',30],Cheer:['./cheer.bin?v=3',30]};
+ const MOVES={Yoga:['./yoga.bin?v=1',24],Dance:['./dance.bin?v=1',30],Sway:['./sway.bin?v=3',30],Groove:['./groove.bin?v=3',30],Cheer:['./cheer.bin?v=3',30]};
  const learn=Object.fromEntries(Object.entries(MOVES).map(([key,[file,fps]])=>[key,()=>lesson(key,file,fps)]));
  const forget=key=>{lessons[key]=null;performanceRig.forget(key)};
  // Put her, her dances, and every room and outfit on disk, one at a time, so that a change needs no download.

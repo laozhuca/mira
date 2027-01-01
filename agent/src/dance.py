@@ -114,11 +114,12 @@ def fk(W,hip):
     p={'Hips':hip}
     for k in order[1:]: p[k]=p[par[k]]+W[par[k]].apply(off[k])
     return p
-def ik(root,mid,tip,tgt,X,p):
+def ik(root,mid,tip,tgt,X,p,bend=None):
     a=p[root];A1=np.linalg.norm(off[mid]);C1=np.linalg.norm(off[tip]);dd=tgt-a;L0=np.linalg.norm(dd,axis=1,keepdims=True)
     # Near its full length the leg gives in softly, or the knee would snap straight.
     M=(A1+C1)*.998;s=M*.985;L=np.where(L0>s,s+(M-s)*(1-np.exp(-(L0-s)/(M-s))),L0);ax=u(dd)
     al=(A1*A1-C1*C1+L*L)/(2*L);pole=p[mid]-a;pole=u(pole-ax*(pole*ax).sum(1,keepdims=True))
+    if bend: b_=np.array(bend[0]);pole=u(pole*(1-bend[1])+u(b_-ax*(ax@b_)[:,None])*bend[1]) # which way the elbow points, and how far to go by it
     kn=a+ax*al+pole*np.sqrt(np.maximum(0,A1*A1-al*al));tp=a+ax*L
     X[root]=aim(p[mid]-a,kn-a)*X[root];X[mid]=aim(p[tip]-p[mid],tp-kn)*X[mid];return (L0-L).max()
 sides=('Left','Right')
@@ -258,7 +259,13 @@ if CHEER:
         for a,b,c,d,fa,fb in HELD[s]:
             w=E((t-a)/(b-a))*E((d-t)/(d-c));e=E((t-b)/(c-b))
             for k in arm: W1[k]=mixR(W1[k],chest*mixR(tile(own[k][fa],F),tile(own[k][fb],F),e),w)
-if GROOVE or CHEER:
+SWAY=MADE and not GROOVE and not CHEER
+if SWAY:
+    # She starts with her right hand on the side of her neck, under the hair; the capture leaves it in the air beside her cheek.
+    # Her wrist stays in front of her shoulder, with the elbow down, and the fingers reach back from there; with the wrist any nearer her arm folds flat and the elbow swings about.
+    p=fk(W1,hip);w=(1-E((t-30)/11))[:,None];at=p['RightArm']+(W1['Spine2']*W0['Spine2'].inv()).apply([.05,.045,.155])
+    ik('RightArm','RightForeArm','RightHand',p['RightHand']*(1-w)+at*w,W1,p,([-.35,-1,.15],w))
+if GROOVE or CHEER or SWAY:
     # This dance is told with the hands, and the capture can't read fingers this small and blurred: it opens them, and often turns
     # the hand over. So these are read off the video by eye. TURN: (frame, where the hand points, where its back faces), in the
     # camera's directions (her left, up, towards it); None leaves it to the capture. SHAPE: (frame, hand shape or None).
@@ -276,6 +283,17 @@ if GROOVE or CHEER:
             (150,(.1,.95,-.2),(.35,.3,.88)),(162,(-.1,1,0),(.4,.3,.85)),(166,(-.05,.9,.2),(.4,.3,.85)),(171,None),(181,None),(186,*rest_),(192,*hang),(198,*face_),(204,*rest_),(209,*sweepL),(211,*sweepL),(215,None),(241,None),(246,(.15,1,-.1),(.4,.3,.85)),
             (252,(.1,1,-.05),(.3,.2,.93)),(258,(.05,1,-.05),(.3,.2,.93)),(264,(.45,.85,-.1),(.2,.3,.93)),(270,(.35,.93,0),(.1,.15,.98)),(276,(.1,1,0),(.1,.1,1)),(282,(.45,.8,-.25),(.2,.4,.88)),(288,(.4,.85,-.25),(.2,.4,.88)),
             (294,(.1,1,-.1),(.2,.2,.95)),(300,(.4,.9,.1),(.1,.05,1)),(308,None),(342,None),(348,(.75,.65,0),(0,.3,.95)),(353,None),(355,None),(360,(.75,.6,0),(0,.3,.95)),(366,(.72,.65,0),(0,.3,.95)),(371,None),(389,None)])
+    if SWAY: # two fingers and the thumb out, later a fist with the tip of the thumb over the index finger, and a plain fist
+        POINTS.update(neck=dict(Index=(10,24,14,3),Middle=(12,26,14,0),Ring=(14,28,15,-2),Pinky=(16,28,15,-6),Thumb=((.72,.62,.3),(.8,.5,.32),(.85,.42,.3))),
+            two=dict(Index=(4,5,3,-4),Middle=(4,6,3,2),Ring=(48,72,38,-1),Pinky=(56,70,36,-3),Thumb=((.66,.72,.2),(.8,.6,.05),(.88,.47,-.03))),
+            fist=dict(Index=(76,96,55,1),Middle=(80,98,58,0),Ring=(84,98,58,-1),Pinky=(86,96,56,-3),Thumb=((.74,.35,.58),(.62,-.3,.72),(.45,-.72,.53))))
+        POINTS['drop']=dict(Index=(52,34,18,1),Middle=(56,36,18,0),Ring=(60,38,20,-1),Pinky=(62,40,20,-3),Thumb=((.66,.72,.2),(.8,.6,.05),(.88,.47,-.03)))
+        up_=(-.5,0,.86);ul=(.5,0,.86) # the backs of both hands, turned outwards a little
+        TURN=dict(Right=[(-9,(.25,.6,-.76),(-.8,.3,.5)),(31,(.25,.6,-.76),(-.8,.3,.5)),(36,(.85,.45,-.25),(-.45,.85,.3)),(41,None),(143,None),(147,(.5,.87,0),up_),(151,(.5,.87,0),up_),(154,(.33,.94,0),up_),(158,(.22,.97,0),up_),(160,(.12,.95,.3),(-.3,-.3,.9)),(162,(0,.7,.7),(-.2,-.7,.7)),(164,(-.2,0,1),(0,-1,0)),(166,(-.4,-.75,.5),(0,-.5,-.85)),(168,(-.5,-.8,.2),(.1,-.3,-.95)),(170,(-.6,-.75,.1),(.2,-.3,-.9)),(174,None),
+                (219,None),(224,(-.03,1,0),(0,0,1)),(F+9,(0,1,0),(0,0,1))],
+            Left=[(143,None),(147,(-.5,.87,0),ul),(151,(-.5,.87,0),ul),(154,(-.25,.97,0),ul),(158,(-.05,1,0),ul),(160,(0,.95,.3),(.3,-.3,.9)),(162,(.05,.7,.7),(.2,-.7,.7)),(164,(0,0,1),(.3,-1,0)),(166,(-.35,-.85,.4),(.7,-.5,-.5)),(168,(-.7,-.68,.2),(.6,-.7,-.4)),(170,(-.3,-.95,.1),(.7,-.4,-.6)),(174,None)])
+        SHAPES=dict(Right=[(-9,'neck'),(36,'neck'),(44,None),(130,None),(137,'two'),(159,'two'),(164,'drop'),(170,'drop'),(175,None),(178,None),(184,'heart'),(223,'heart'),(227,'fist'),(F+9,'fist')],
+            Left=[(114,None),(119,'two'),(159,'two'),(164,'drop'),(170,'drop'),(175,None),(178,None),(184,'heart'),(213,'heart'),(218,'fist'),(F+9,'fist')])
     SHAPE=[(46,None),(51,'open'),(75,'open'),(80,None),(96,None),(100,'point'),(165,'point'),(171,None),(184,None),(189,'open'),(213,'open'),(218,None),(234,None),(238,'point'),(249,'point'),(254,'heart'),(304,'heart'),(308,None),(312,None),(317,'heart'),(389,'heart')]
     if CHEER: # a thumb to the side and over her head, fists, a finger that points away and then at her temple, and so on
         POINTS.update(fist=dict(Index=(76,96,55,1),Middle=(80,98,58,0),Ring=(84,98,58,-1),Pinky=(86,96,56,-3),Thumb=((.74,.35,.58),(.62,-.3,.72),(.45,-.72,.53))),
@@ -311,7 +329,7 @@ if GROOVE or CHEER:
                     if fn=='Thumb': return aim(dirs[i],u(F_*v[i][0]+T_*v[i][1]-K_*v[i][2]))
                     a0=np.rad2deg(np.arctan2(-dirs[i]@K_,dirs[i]@F_));side_=np.rad2deg(np.arctan2(dirs[i]@T_,dirs[i]@F_))
                     return R.from_rotvec(bend*np.deg2rad(sum(v[:i+1])-a0))*R.from_rotvec(np.cross(F_,T_)*np.deg2rad(v[3]-side_))
-                if CHEER: # joint by joint, each against the one before: a closed finger has turned by more than half a circle in all
+                if CHEER or SWAY: # joint by joint, each against the one before: a closed finger has turned by more than half a circle in all
                     if i==0: was=old=now_=H;make=shaped
                     else: make=lambda key,a=before,b=shaped: a(key).inv()*b(key)
                     q,w=track(SHAPES[s],make,None);own=W1[k]*MQ[k].inv();now_=now_*mixR(old.inv()*own,q,w);old=own;before=shaped;W1[k]=now_*MQ[k];continue
