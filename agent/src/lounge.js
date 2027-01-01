@@ -4,13 +4,13 @@ import { load as stored } from './store.js';
 import { drape } from './drape.js';
 
 // Cloud Lounge: a cropped tee, sweatpants, and the straps above their waistband. lounge.py makes lounge.bin.
-export const loungeUrl=new URL('./wardrobe/lounge.bin?v=3',import.meta.url).href;
+export const loungeUrl=new URL('./wardrobe/lounge.bin?v=4',import.meta.url).href;
 export const loungeWorn={value:false};
 
 // Skin well inside the loose cloth isn't drawn, so that it can't show through when she sits or kneels.
 export function hideUnder(body){
  const material=body.material,under=`if(loungeWorn&&abs(suitPoint.x)<.24&&suitPoint.y<1.43){
-    if(suitPoint.y>.135&&suitPoint.y<1.052||suitPoint.y>1.285&&abs(suitPoint.x)<.15)discard;
+    if(suitPoint.y>.135&&suitPoint.y<1.052||suitPoint.y>1.305&&abs(suitPoint.x)<.15)discard;
    }`;
  // Nor does it cast a shadow: that darkened the cloth wherever it touches her, as in her lap.
  const depth=body.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});

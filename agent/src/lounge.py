@@ -170,7 +170,7 @@ def clip(V,A,T,f): # keep f>=0
 def merged(V,A,T):
     f,g=weld(V);T=g[T];T=T[(T[:,0]!=T[:,1])&(T[:,1]!=T[:,2])&(T[:,0]!=T[:,2])];return V[f],A[f],T
 tv,ta,tt=merged(tv,ta,tt)
-HEM,SLEEVE=1246,105
+HEM,SLEEVE=1266,105
 LONGER=1+(205-SLEEVE)/(SLEEVE-45) # the sleeves reach further down than hers
 tv,ta,tt=clip(tv,ta,tt,tv[:,1]-HEM-2.*np.sin(tv[:,0]/31));t=along(tv);far=abs(tv[:,0])>150
 tv,ta,tt=clip(tv,ta,tt,np.where(far,SLEEVE-t,50.))
