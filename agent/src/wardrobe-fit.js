@@ -1,4 +1,4 @@
-import { armholes,knitNormals,shadeKnit } from './ivory.js';
+import { edges,knitNormals,shadeKnit } from './ivory.js';
 import * as T from 'three';
 
 // Fit only the narrow band occupied by the baked swimsuit. Sample across UV
@@ -179,7 +179,7 @@ export function fitWardrobe(body,ivoryWorn){
   }
  }
  cleanNape();
- armholes(body.geometry);
+ edges(body.geometry);
  body.geometry.setAttribute("suitRest",position.clone());
  body.material.onBeforeCompile=shader=>{
   contour(shader);
@@ -187,8 +187,8 @@ export function fitWardrobe(body,ivoryWorn){
   // Bind-space coordinates keep the textile fixed through every pose.
   shader.uniforms.ivoryWorn=ivoryWorn;
   shader.uniforms.ivoryKnit=ivoryWorn.texture;
-  shader.vertexShader='attribute vec3 suitRest; varying vec3 suitPoint; attribute float armhole; varying float armEdge;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\narmEdge=armhole;suitPoint=suitRest+(suitRest.y>1.4?hemOffset:vec3(0.));');
-  shader.fragmentShader='uniform bool ivoryWorn; uniform sampler2D ivoryKnit; varying vec3 suitPoint; varying float armEdge;\n'+shader.fragmentShader;
+  shader.vertexShader='attribute vec3 suitRest; varying vec3 suitPoint; attribute float suitEdge; attribute vec3 seat; varying float evenEdge;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nevenEdge=suitEdge;suitPoint=suitRest+(suitRest.y>1.4?hemOffset:vec3(0.));if(ivoryWorn){transformed+=seat;suitPoint+=seat;}');
+  shader.fragmentShader='uniform bool ivoryWorn; uniform sampler2D ivoryKnit; varying vec3 suitPoint; varying float evenEdge;\n'+shader.fragmentShader;
   shader.vertexShader='attribute vec4 liningTint; varying vec4 baseTint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbaseTint=liningTint;');
   shader.fragmentShader='varying vec4 baseTint;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',`#include <map_fragment>
@@ -198,7 +198,7 @@ export function fitWardrobe(body,ivoryWorn){
     float suit=0.;
     // A scrap of the old swimsuit is painted in her armpit.
     if(ivoryWorn)diffuseColor.rgb=mix(vec3(.525,.346,.302),diffuseColor.rgb,smoothstep(15.,23.,distance(vec3(abs(suitPoint.x),suitPoint.yz)*1000.,vec3(149.,1434.,-54.))));
-    if(ivoryWorn && abs(suitPoint.x)<.21 && suitPoint.y>.875 && suitPoint.y<1.61){
+    if(ivoryWorn && abs(suitPoint.x)<.21 && suitPoint.y>.83 && suitPoint.y<1.61){
      vec3 mm=suitPoint*1000.;
      float x=abs(mm.x);
      float rear=1.-smoothstep(-50.,-8.,mm.z);
@@ -206,6 +206,7 @@ export function fitWardrobe(body,ivoryWorn){
      float front=875.+1.38*x-.00265*x*x;
      float back=875.+.595*x+.00165*x*x;
      float edge=mm.y-mix(front,back,rear);
+     edge=mix(evenEdge*1.4,edge,smoothstep(912.,945.,mm.y));
      // Use the same rest surface across the ribs, armholes and shoulder.
      if(mm.y>1140.){
       float height=mm.y;
@@ -220,7 +221,7 @@ export function fitWardrobe(body,ivoryWorn){
       float scoop=1404.+.009*az*az-height;
       float opening=mix(scoop,arm-x,smoothstep(1400.,1510.,height));
       float cutout=min(arm-x,opening);
-      cutout=mix(cutout,armEdge,smoothstep(1310.,1340.,height)*(1.-smoothstep(1500.,1550.,height)));
+      cutout=mix(cutout,evenEdge,smoothstep(1310.,1340.,height)*(1.-smoothstep(1500.,1550.,height)));
       edge=min(edge,cutout);
       float neck=mix(1541.-.068*mm.x,1524.,1.-smoothstep(-85.,-38.,mm.z));
       float inside=mix(103.,115.,tied);

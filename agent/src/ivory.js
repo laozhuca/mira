@@ -3,6 +3,7 @@ export const weaveUrl=new URL('./wardrobe/ivory-knit.webp?v=1',import.meta.url).
 import * as T from 'three';
 import rings from './ivory.json';
 import holes from './armholes.json';
+import legs from './legline.json';
 const {abs,cos,sin,PI,exp}=Math,{lerp,smoothstep}=T.MathUtils;
 function curve(x,...p){
  for(let i=2;i<p.length;i+=2)if(x<=p[i])return lerp(p[i-1],p[i+1],(x-p[i-2])/(p[i]-p[i-2]));
@@ -49,15 +50,29 @@ export function knitNormals(body){
  }
  g.setAttribute('knitNormal',new T.BufferAttribute(data,4));
 }
-// How far each point near the armholes lies inside the suit (mm). Skin in the armpit stretches unevenly, so a
-// line drawn with her arms down turns jagged once they are up. armholes.py evens it out over several poses.
-export function armholes(g){
- const count=g.attributes.position.count,data=new Float32Array(count).fill(45);
- if(count!==holes.count)throw Error('Armholes belong to another body');
+// How far each point near the armholes and the leg openings lies inside the suit (mm). Skin there stretches
+// unevenly, so a line drawn while she stands turns jagged once she raises an arm or a leg. armholes.py and
+// legline.py even it out over several poses. The strip between her legs also gets a smoother shape (seat).
+export function edges(g){
+ const count=g.attributes.position.count,data=new Float32Array(count).fill(45),seat=new Float32Array(3*count),knit=g.attributes.knitNormal.array;
  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
- const steps=new Uint16Array(bytes(holes.ids)),inside=new Int8Array(bytes(holes.inside));
- for(let k=0,i=0;k<steps.length;k++){i+=steps[k];data[i]=inside[k]/3}
- g.setAttribute('armhole',new T.BufferAttribute(data,1));
+ const each=(steps,run)=>new Uint16Array(bytes(steps)).reduce((i,step,k)=>{run(i+=step,k);return i},0);
+ for(const set of [holes,legs]){
+  if(count!==set.count)throw Error('The edges belong to another body');
+  const inside=new Int8Array(bytes(set.inside));each(set.ids,(i,k)=>{data[i]=inside[k]/3});
+ }
+ for(let i=0;i<count;i++)if(data[i]===45&&g.attributes.position.getY(i)<.9)data[i]=-45;
+ const move=new Int8Array(bytes(legs.move)),normal=new Int8Array(bytes(legs.normal)),mix=new Uint8Array(bytes(legs.mix));
+ const a=new T.Vector3(),b=new T.Vector3();
+ each(legs.seat,(i,k)=>{
+  for(let c=0;c<3;c++)seat[3*i+c]=move[3*k+c]/7e3;
+  const old=knit[4*i+3],w=mix[k]/255*(1-old);
+  a.fromArray(knit,4*i).multiplyScalar(old).addScaledVector(b.fromArray(normal,3*k).divideScalar(127),w);
+  if(a.lengthSq()>0)a.normalize().toArray(knit,4*i);
+  knit[4*i+3]=old+w;
+ });
+ g.setAttribute('suitEdge',new T.BufferAttribute(data,1));
+ g.setAttribute('seat',new T.BufferAttribute(seat,3));
 }
 export function shadeKnit(shader){
  const marker='objectNormal=normalize(objectNormal+hemNormal);';
