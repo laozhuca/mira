@@ -141,31 +141,34 @@ if MADE:
         side=np.array(HIPS['side']);walk[:,0]=gf(side,26);side=side-walk[:,0];side*=1.5;walk[:,0]-=walk[0,0]
         z=gf(TILT.apply(CP(1))[:,2],9)*.7;walk[:,1]=z-z[0];n_=np.clip(side/.06,-1.2,1.2)
     else: side=np.array(HIPS)*1.35;n_=np.clip(side/.08,-1.2,1.2)
-    up_=W['Hips']*MQ['Hips'].inv();f=up_.apply([0,0,1.]);yaw=gf(np.arctan2(f[:,0],f[:,2]),2);yaw=yaw-yaw.mean()+np.clip(yaw.mean(),-.15,.15)
+    up_=W['Hips']*MQ['Hips'].inv();f=up_.apply([0,0,1.]);yaw=gf(np.arctan2(f[:,0],f[:,2]),3) # which way her hips face: everything below turns with them
     W['Hips']=R.from_rotvec(np.c_[0*t,0*t,np.deg2rad(np.array(HIPS['tilt'])*1.2 if GROOVE else 10*gf(n_,1.5))])*W['Hips']
     mid0=(p0['LeftToeBase']+p0['RightToeBase'])/2
-    # (foot, first frame, last frame, to the side, forward), from the middle between her feet
+    # (foot, first frame, last frame, to the side, forward), from the middle between her feet, as her hips face
     FEET=dict(Left=(.105,.02),Right=(-.105,-.02))
     STEPS=[('Right',43,58,-.05,.085),('Left',68,84,.15,.05),('Right',97,113,-.13,-.04),('Left',134,150,.06,.07),('Left',158,172,.13,-.02),('Right',180,195,-.05,.08),('Left',213,228,.11,.03)]
     if GROOVE: STEPS=[('Right',5,19,-.10,-.02),('Left',27,42,.10,.03),('Right',54,68,-.05,.06),('Left',76,90,.14,.02),('Right',119,133,-.04,.08),('Left',134,148,.12,-.02),('Right',155,169,-.13,-.02),
         ('Left',174,189,.05,.09),('Right',201,216,-.13,.03),('Left',246,261,.13,0),('Right',291,305,-.13,0),('Left',307,321,.04,.09),('Right',326,339,-.10,-.02),('Left',341,354,.11,.03)]
-    ball={};air={};spans={s:[] for s in sides}
+    ball={};air={};faces={};spans={s:[] for s in sides}
+    turned=lambda x,z,y:np.array([x*np.cos(y)+z*np.sin(y),0,z*np.cos(y)-x*np.sin(y)])
     for s in sides:
-        at=np.tile(np.r_[FEET[s],0],(F,1))[:,[0,2,1]].astype(float);air[s]=np.zeros(F);z0=0
-        for s_,a,b,x,z in STEPS:
-            if s_!=s: continue
-            y=np.clip((t-a)/(b-a),0,1);e=E(y)[:,None];at=at*(1-e)+np.array([x+walk[min(b+8,F-1),0],0,z+walk[min(b+8,F-1),1]])*e;air[s]+=np.sin(np.pi*y)**2*(y<1);spans[s].append([z0,a]);z0=b
-        spans[s].append([z0,F]);ball[s]=at+[mid0[0],p0[s+'ToeBase'][1],mid0[2]];ball[s][:,1]+=.035*air[s]
+        own=[q for q in STEPS if q[0]==s];ends=[q[1] for q in own]+[F] # a foot comes down facing as her hips will while it stands
+        y0=yaw[:ends[0]].mean();at=np.tile(turned(*FEET[s],y0),(F,1));face=np.full(F,y0);air[s]=np.zeros(F);z0=0
+        for (_,a,b,x,z),c in zip(own,ends[1:]):
+            y1=yaw[b-4:c].mean()
+            y=np.clip((t-a)/(b-a),0,1);e=E(y)[:,None];at=at*(1-e)+(turned(x,z,y1)+[walk[min(b+8,F-1),0],0,walk[min(b+8,F-1),1]])*e;face=face*(1-e[:,0])+y1*e[:,0];air[s]+=np.sin(np.pi*y)**2*(y<1);spans[s].append([z0,a]);z0=b
+        faces[s]=face;spans[s].append([z0,F]);ball[s]=at+[mid0[0],p0[s+'ToeBase'][1],mid0[2]];ball[s][:,1]+=.035*air[s]
     down=spans;on={s:1-np.clip(air[s]*3,0,1) for s in sides}
     back=TILT.apply(CP(1))[:,2];back=walk[:,1] if GROOVE else gf(back-back.mean(),3)*.45
     hip=np.c_[mid0[0]+walk[:,0]+side,h0[1]-.022-.026*(1-np.abs(np.clip(n_,-1,1)))**1.5,h0[2]+back];hip[:,1]=gf(hip[:,1],2.5)
     need=np.zeros(F);tg={};pole={}
     for s in sides:
         o_=1 if s=='Left' else -1;free=gf(np.clip(-o_*n_*.95+.12,0,1),2.5);free=np.maximum(free,.8*air[s])
-        Y=R.from_rotvec(np.c_[0*t,.25*gf(yaw,8)-o_*.10*free,0*t]);tip_=R.from_rotvec(np.c_[np.deg2rad(36)*free,0*t,0*t])
+        # in between she swivels on the ball of her foot, the light one more
+        fy=faces[s]+gf((.5+.3*free)*(yaw-faces[s]),4);Y=R.from_rotvec(np.c_[0*t,fy-o_*.10*free,0*t]);ky=(yaw+fy)/2;tip_=R.from_rotvec(np.c_[np.deg2rad(36)*free,0*t,0*t])
         W[s+'Foot']=Y*tip_*tile(W0[s+'Foot'],F);W[s+'ToeBase']=Y*R.from_rotvec(np.c_[np.deg2rad(12)*air[s],0*t,0*t])*tile(W0[s+'ToeBase'],F)
         tg[s]=ball[s]-W[s+'Foot'].apply(off[s+'ToeBase'])
-        B_=R.from_rotvec(np.c_[0*t,.6*yaw,0*t]);pole[s]=u(B_.apply([0,0,1.])+np.c_[-o_*(.12*np.ones(F)+.62*free)+o_*.22,0*t,0*t])
+        B_=R.from_rotvec(np.c_[0*t,ky,0*t]);pole[s]=u(B_.apply(np.c_[-o_*(.12*np.ones(F)+.62*free)+o_*.22,0*t,1+0*t]))
         for k in(s+'UpLeg',s+'Leg'): W[k]=B_*tile(W0[k],F)
     M_=np.linalg.norm(off['LeftLeg'])+np.linalg.norm(off['LeftFoot'])
     for _ in range(4):
