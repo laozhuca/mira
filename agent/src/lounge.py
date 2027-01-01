@@ -37,18 +37,19 @@ legs=B0[(B0[:,0]>0)&(B0[:,0]<215)&(B0[:,1]<900)]
 def cloth(y): # outline of the left half at this height, and how far down the leg we are
     ease=mix(5.5,12,sm(-y,-BAND,-BAND+45));r=hip(y)+ease;return np.c_[r*np.sin(angles),np.full(n,y),C+r*np.cos(angles)]
 rowsT=np.r_[np.linspace(TOP,BAND,9),np.linspace(BAND,CROTCH,40)[1:]]
-rowsL=np.r_[np.linspace(CROTCH,CUFF,140)[1:],np.linspace(CUFF,END,10)[1:]]
+rowsL=np.r_[CROTCH-np.array([.6,2,4.5,8,12,16.5]),np.linspace(CROTCH-21,CUFF,136),np.linspace(CUFF,END,10)[1:]]
 up=np.array([cloth(y) for y in rowsT]);front,back=up[-1][0,2],up[-1][-1,2]
 Yk=[END,CUFF,CUFF+25,220,330,527,700,CROTCH];interp=lambda v,y:np.interp(y,Yk,v)
 side=gaussian_filter1d;leg=[]
 for y in rowsL:
-    yy=max(y,CUFF-6);outer=interp([106,110,133,142,152,168,192,203],yy);inner=interp([29,27,15,10,7,5,4,3],yy)
+    yy=max(y,CUFF-6);outer=interp([106,110,133,142,152,168,192,203],yy);inner=interp([29,27,15,10,8,7,8,8],yy)
     zc=interp([-52,-54,-56,-60,-58,-36,-26,-24],yy);zr=interp([44,46,66,74,80,80,94,104],yy)
     th=np.r_[np.linspace(-.5*np.pi-.62,.5*np.pi+.62,n)] # from the inner front corner round the outside
     th=np.linspace(np.pi/2+.75,-np.pi/2-.75,n);tin=np.linspace(-np.pi/2-.75,-np.pi*1.5+.75,m+2)[1:-1]
     p=2.35;se=lambda t:np.c_[(outer+inner)/2+(outer-inner)/2*np.sign(np.cos(t))*abs(np.cos(t))**(2/p),np.full(len(t),y),zc+zr*np.sign(np.sin(t))*abs(np.sin(t))**(2/p)]
     S=np.r_[se(th),se(tin)]
-    h=cloth(max(y,720));h[:,1]=y;h[:,0]=np.maximum(h[:,0],3);line=np.c_[np.full(m,3.),np.full(m,y),np.linspace(h[-1,2],h[0,2],m+2)[1:-1]];D=np.r_[h,line]
+    t=np.clip((CROTCH-y)/24,0,1);gap=8*np.sqrt(1-(1-t)**2)
+    h=cloth(max(y,720));h[:,1]=y;h[:,0]=np.maximum(h[:,0],gap);dip=np.linspace(0,1,m+2)[1:-1];line=np.c_[np.full(m,gap),y-7*np.sin(np.pi*dip)*(1-t)**2,np.linspace(h[-1,2],h[0,2],m+2)[1:-1]];D=np.r_[h,line]
     leg.append(mix(D,S,sm(CROTCH-y,0,190)))
 leg=np.array(leg)
 # The seam between the legs: a saddle, a little lower in the middle.
@@ -66,7 +67,7 @@ def put(grid,h,centre):
     v=grid-centre;v[...,1]=0;v/=np.maximum(np.linalg.norm(v,axis=-1,keepdims=True),1e-6);return grid+v*h[...,None]
 parts=[]
 for s in(1,-1):
-    h=folds()*sm(CROTCH-rowsL,0,50)[:,None];centre=leg.mean(1,keepdims=True);g=put(leg,h,centre);g[...,0]=np.maximum(g[...,0],2)
+    h=folds()*sm(CROTCH-rowsL,0,50)[:,None];centre=leg.mean(1,keepdims=True);g=put(leg,h,centre);g[...,0]=np.maximum(g[...,0],.4)
     y=rowsT[:,None];w=grid_noise(len(rowsT),n,7,9);j=np.arange(n)[None]
     hu=1.5*w*sm(-y,-BAND,-BAND+50)*np.clip(np.sin(np.pi*j/(n-1)),0,1)**.3+1.3*np.cos(j*2.1)*sm(-y,-BAND-1,-BAND+6)*sm(y,BAND-60,BAND-8)+.9*np.cos(j*np.pi)*(y>=BAND)
     hu=hu*sm(y,CROTCH,CROTCH+45);U=put(up,hu,np.array([0,0,C]));U[:,0,0]=U[:,-1,0]=0
@@ -87,6 +88,10 @@ for s,U,g,h in parts:
     P=P*[s,1,1];T.append(t if s>0 else t[:,::-1]);V.append(P);H.append(h)
     arc=np.r_[np.tile(np.arange(n)/(n+m),a),np.arange(n,n+m)/(n+m),np.tile(np.arange(n+m)/(n+m),b)];UV.append(np.c_[arc*520,P[:,1]]);SIDE.append(np.full(len(P),s))
 PV,PT,PUV,PH,PS=map(np.concatenate,(V,T,UV,H,SIDE))
+# The seam between the legs runs up at the front and the back, and draws the cloth in there.
+zc=(front+back)/2;zr=(front-back)/2;out=np.clip(abs(PV[:,2]-zc)/zr,0,1.1);mid=np.exp(-(PV[:,0]/48)**2)
+fall=np.where(PV[:,1]>CROTCH,sm(-PV[:,1],-CROTCH-115,-CROTCH),sm(PV[:,1],CROTCH-150,CROTCH))
+PV[:,1]+=26*out**2.5*mid*fall;PV[:,2]-=np.sign(PV[:,2]-zc)*9*out**2*np.exp(-(PV[:,0]/24)**2)*fall
 
 def weld(V):
     _,f,g=np.unique(V.round(1),axis=0,return_index=True,return_inverse=True);return f,g.ravel()
@@ -127,6 +132,14 @@ f,g=weld(PV);c=np.bincount(g)
 def same(x):
     a=np.zeros((len(f),x.shape[1]));np.add.at(a,g,x);return (a/c[:,None])[g]
 PA=same(PA);pj,pw=pj[f][g],pw[f][g]
+# From hip to thigh and from leg to leg the cloth passes the movement on gradually: no sharp folds in her lap.
+t=g[PT];e=np.r_[t[:,[0,1]],t[:,[1,2]],t[:,[2,0]]];e=e[e[:,0]!=e[:,1]];e=np.r_[e,e[:,::-1]];G=sp.coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),(len(f),)*2).tocsr();G.data[:]=1
+G=sp.diags(1/np.maximum(np.asarray(G.sum(1)).ravel(),1))@G;P=PV[f];a=PA[f].astype(float)
+# The middle stays with her pelvis, as the seam of real pants does, while the thighs turn away from it.
+k=(.92*np.exp(-(P[:,0]/58)**2)*sm(P[:,1],CROTCH-75,CROTCH+5)*sm(-P[:,1],-1040,-1000))[:,None];hips=np.zeros(len(N));hips[N.index('mixamorigHips')]=1;a=a*(1-k)+k*hips
+soft_=(.6*sm(P[:,1],700,800)*sm(-P[:,1],-1015,-950)*(.25+.75*np.exp(-(P[:,0]/95)**2)))[:,None]
+for _ in range(160):a+=soft_*(G@a-a)
+PA=a[g]
 
 # ---------------------------------------------------------------- tee
 def load(o):
@@ -220,7 +233,7 @@ a,b=strap(1),strap(-1);SV=np.r_[a[0],b[0]];ST=np.r_[a[1],b[1]+len(a[0])];SA,sj,s
 # the garment's own points: how freely it moves depends on its distance along the cloth from where the garment is held.
 from scipy.sparse.csgraph import dijkstra
 bodytree=cKDTree(B0);BN=np.array(d['body']['normal']).reshape(-1,3)[first];BN/=np.linalg.norm(BN,axis=1,keepdims=True)
-def net(V,T,A,held,space,reach,far,least):
+def net(V,T,A,held,space,reach,far,least,calm=None):
     f,g=weld(V);P=V[f];t=g[T];t=t[(t[:,0]!=t[:,1])&(t[:,1]!=t[:,2])&(t[:,0]!=t[:,2])];n=len(P)
     e=np.unique(np.sort(np.r_[t[:,[0,1]],t[:,[1,2]],t[:,[2,0]]],1),axis=0);G=sp.coo_matrix((np.linalg.norm(P[e[:,0]]-P[e[:,1]],axis=1)+1e-3,(e[:,0],e[:,1])),(n,n)).tocsr();G=G+G.T
     seen=np.full(n,np.inf);nodes=[];k=int(rng.integers(n)) # the next point is the one furthest from all others
@@ -248,6 +261,8 @@ def net(V,T,A,held,space,reach,far,least):
     low_=top[:,1]<CROTCH+20;bad|=low_[:,None]&(B0[sk[c],0]*top[:,:1]<0);limb=lambda a:a/np.maximum(np.linalg.norm(a,axis=1,keepdims=True),1e-9);bad|=np.einsum('ijk,ik->ij',limb(BA[sk])[c],limb(A[f][nodes]))<.45
     k=np.argsort(near_d+1e3*bad,1)[:,:12];touch=np.take_along_axis(c,k,1)
     gap=np.clip(np.einsum('ij,ij->i',top-B0[sk[touch[:,0]]],BN[sk[touch[:,0]]]),3,40);gap=np.maximum(least,np.minimum(gap,5+.55*np.maximum(gap-5,0)));print('  skin',len(sk))
+    # Where it can't move far it mustn't ask for much room either: in her lap, when she sits, there is none.
+    if calm is not None:free=free*calm(top);gap=np.where(top[:,1]>CROTCH-60,np.minimum(gap,least+.15*free*reach/2),gap)
     print('  net',len(nodes),'edges',len(edges),'across',len(across))
     return dict(nodes=f[nodes],tri=tri,edges=edges,across=across,gap=gap,skin=first[sk],touch=touch,reach=free*reach,near=near[:4].T[g],w=w.T[g])
 # ---------------------------------------------------------------- pack
@@ -264,5 +279,5 @@ def add(name,V,T,A,UV,h,j,w,held=None,**how):
         for a,t in((q['nodes'],'<u2'),(q['tri'],'<u2'),(q['edges'],'<u2'),(q['across'],'<u2'),(q['skin'],'<u2'),(q['touch'],'<u2'),(q['gap']*4,'u1'),(q['reach']*2,'u1'),(q['near'],'<u2'),(q['w']*255,'u1')):
             x=np.ascontiguousarray(np.asarray(a).round()).astype(t).tobytes();blob+=x+bytes(-len(x)%4)
     print(name,len(V),len(T),V.min(0).round(),V.max(0).round())
-add('Tee',TV,TT,TA,TUV,TH,tj,tw,np.where(cKDTree(cv).query(TV)[0]<9)[0],space=24,reach=75,far=150,least=8);add('Pants',PV,PT,PA,PUV,PH,pj,pw,np.where((PV[:,1]>BAND-4)|(PV[:,1]<CUFF+4))[0],space=31,reach=55,far=170,least=4);add('Straps',SV,ST,SA,SV[:,:2],np.zeros(len(SV)),sj,sw)
+add('Tee',TV,TT,TA,TUV,TH,tj,tw,np.where(cKDTree(cv).query(TV)[0]<9)[0],space=24,reach=75,far=150,least=8);add('Pants',PV,PT,PA,PUV,PH,pj,pw,np.where((PV[:,1]>BAND-4)|(PV[:,1]<CUFF+4))[0],space=31,reach=55,far=170,least=4,calm=lambda p:1-.8*np.exp(-(p[:,0]/60)**2)*sm(p[:,1],CROTCH-150,CROTCH-50)*sm(-p[:,1],-CROTCH-130,-CROTCH-50));add('Straps',SV,ST,SA,SV[:,:2],np.zeros(len(SV)),sj,sw)
 h=json.dumps(head).encode();h+=b' '*(-len(h)%4);open(OUT,'wb').write(gzip.compress(struct.pack('<I',len(h))+h+blob,9,mtime=0));print(os.path.getsize(OUT))

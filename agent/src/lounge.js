@@ -4,18 +4,25 @@ import { load as stored } from './store.js';
 import { drape } from './drape.js';
 
 // Cloud Lounge: a cropped tee, sweatpants, and the straps above their waistband. lounge.py makes lounge.bin.
-export const loungeUrl=new URL('./wardrobe/lounge.bin?v=2',import.meta.url).href;
+export const loungeUrl=new URL('./wardrobe/lounge.bin?v=3',import.meta.url).href;
 export const loungeWorn={value:false};
 
 // Skin well inside the loose cloth isn't drawn, so that it can't show through when she sits or kneels.
-export function hideUnder(material){
+export function hideUnder(body){
+ const material=body.material,under=`if(loungeWorn&&abs(suitPoint.x)<.24&&suitPoint.y<1.43){
+    if(suitPoint.y>.135&&suitPoint.y<1.052||suitPoint.y>1.285&&abs(suitPoint.x)<.15)discard;
+   }`;
+ // Nor does it cast a shadow: that darkened the cloth wherever it touches her, as in her lap.
+ const depth=body.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
+ depth.onBeforeCompile=shader=>{
+  shader.uniforms.loungeWorn=loungeWorn;
+  shader.vertexShader='attribute vec3 suitRest; varying vec3 suitPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsuitPoint=suitRest;');
+  shader.fragmentShader='uniform bool loungeWorn; varying vec3 suitPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',under+'\n#include <map_fragment>');
+ };
  const prior=material.onBeforeCompile;
  material.onBeforeCompile=(shader,renderer)=>{
   prior.call(material,shader,renderer);shader.uniforms.loungeWorn=loungeWorn;
-  shader.fragmentShader='uniform bool loungeWorn;\n'+shader.fragmentShader.replace('#include <map_fragment>',`if(loungeWorn&&abs(suitPoint.x)<.24&&suitPoint.y<1.43){
-    if(suitPoint.y>.135&&suitPoint.y<1.052||suitPoint.y>1.285&&abs(suitPoint.x)<.15)discard;
-   }
-   #include <map_fragment>`);
+  shader.fragmentShader='uniform bool loungeWorn;\n'+shader.fragmentShader.replace('#include <map_fragment>',under+'\n#include <map_fragment>');
  };
 }
 // Cloth seen up close, as heights: fine knitted rows for the tee, soft fleece for the pants.

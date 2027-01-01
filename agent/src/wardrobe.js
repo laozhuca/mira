@@ -16,7 +16,7 @@ export function wardrobe(root,nodes,load,fit,drop){
  const body=nodes.Midnight,lining=body.material.map;
  const ivoryWorn={value:false,gingham:{value:false},texture:{value:null}};
  const tailor=fitWardrobe(body,ivoryWorn);
- hideUnder(body.material);
+ hideUnder(body);
  const bind=body.geometry.attributes.position.array.slice();
  const sage={parts:root.children.filter(o=>o.name.startsWith('Wear_Sage_')),map:lining,update(){}};
  tailor(sage.parts);
