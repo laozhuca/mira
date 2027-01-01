@@ -77,13 +77,14 @@ for (const [key,label] of Object.entries(outfits)) {
 }
 // Yoga and dancing: she does it in whatever she is wearing. Again to stop.
 async function perform(clip) {
-  const id = clip.toLowerCase(), b = $(id), name = { Sway: 'Dance 2', Groove: 'Dance 3', Cheer: 'Dance 4' }[clip] || clip;
-  if (b.getAttribute('aria-pressed') === 'true') { avatar.stopShow(); return; }
+  const id = clip.toLowerCase(), b = $(id), name = { Dance: 'Dance 1', Sway: 'Dance 2', Groove: 'Dance 3', Cheer: 'Dance 4' }[clip] || clip;
+  if (b.getAttribute('aria-pressed') === 'true') { showMoves(false); avatar.stopShow(); return; }
   if (b.disabled || !avatar.arrived) return;
   const done = waiting(id, clip === 'Yoga' ? 'Getting ready for yoga…' : 'Getting ready to dance…');
   b.disabled = true;
   try {
     if (!$('looks').hidden) showLooks(false);
+    showMoves(false);
     await avatar.rig.learn[clip]();
     done(); b.disabled = false;
     b.setAttribute('aria-pressed', 'true'); b.title = clip === 'Yoga' ? 'Stop yoga' : 'Stop dancing';
@@ -93,6 +94,14 @@ async function perform(clip) {
 }
 const yoga = () => perform('Yoga'), dance = () => perform('Dance'), sway = () => perform('Sway'), groove = () => perform('Groove'), cheer = () => perform('Cheer');
 $('yoga').onclick = yoga; $('dance').onclick = dance; $('sway').onclick = sway; $('groove').onclick = groove; $('cheer').onclick = cheer;
+// The four dances open out of one button.
+function showMoves(open) {
+  if (open === !$('moves').hidden) return;
+  if (!open && $('moves').contains(document.activeElement)) $('dances').focus({ preventScroll: true });
+  $('moves').hidden = !open;
+  $('dances').setAttribute('aria-expanded', String(open));
+}
+$('dances').onclick = () => showMoves($('moves').hidden);
 function showLooks(open) {
   $('looks').hidden=!open;
   $('wardrobe').setAttribute('aria-expanded',String(open));
@@ -106,9 +115,11 @@ $('wardrobe').onclick=()=>showLooks($('looks').hidden);
 $('close-looks').onclick=()=>showLooks(false);
 document.addEventListener('pointerdown', e=>{
   if (!$('looks').hidden && !e.target.closest('#looks,#wardrobe,#avatar')) showLooks(false);
+  if (!e.target.closest('#moves,#dances')) showMoves(false);
 });
 document.addEventListener('keydown',e=>{
   if (e.key==='Escape' && !$('looks').hidden) showLooks(false);
+  if (e.key==='Escape') showMoves(false);
 });
 // ---------------------------------------------------------------- loading bar
 // Her model is the download; her voice comes from her server.
@@ -723,7 +734,7 @@ function listen() {
 micBtn.onclick = () => (state === 'listening' ? rec?.stop() : listen());
 addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
-  if (e.code === 'Space' && !e.target.closest('#text,#looks,#wardrobe')) { e.preventDefault(); micBtn.click(); }
+  if (e.code === 'Space' && !e.target.closest('#text,#looks,#wardrobe,#moves,#dances')) { e.preventDefault(); micBtn.click(); }
 });
 speaker.onIdle = () => {
   if (state !== 'speaking') return;

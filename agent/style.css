@@ -161,16 +161,23 @@ html[data-light="1"] #credit { color: #5d5050; }
 #welcome button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 
 /* Outfit picker keeps Mira visible while trying on a look. */
-#vr {top:398px}
-#sway {top:254px}
-#groove {top:302px}
-#cheer {top:350px}
-#dance {top:206px}
+#vr {top:254px}
+#dances {top:206px}
 #yoga {top:158px}
-#yoga,#dance,#sway,#groove,#cheer {position:fixed;left:14px;z-index:2;display:grid;place-items:center;width:40px;height:40px;
+#yoga,#dances {position:fixed;left:14px;z-index:2;display:grid;place-items:center;width:40px;height:40px;
  border-radius:12px;border:1px solid #fff3;background:rgba(22,19,34,.45);backdrop-filter:blur(6px);color:#f1eef8;cursor:pointer}
-#yoga:hover,#dance:hover,#sway:hover,#groove:hover,#cheer:hover,#yoga[aria-pressed=true],#dance[aria-pressed=true],#sway[aria-pressed=true],#groove[aria-pressed=true],#cheer[aria-pressed=true]{background:#312644;color:#e1d5ff}
-#yoga:disabled,#dance:disabled,#sway:disabled,#groove:disabled,#cheer:disabled{opacity:.6;cursor:default}
+#yoga:hover,#dances:hover,#yoga[aria-pressed=true],#dances[aria-expanded=true],body:has(#moves [aria-pressed=true]) #dances{background:#312644;color:#e1d5ff}
+#yoga:disabled,#moves button:disabled{opacity:.6;cursor:default}
+/* The dances open out beside their button. */
+#moves {position:fixed;left:64px;top:min(206px,100dvh - 196px);z-index:4;display:grid;gap:4px;width:166px;padding:7px;box-sizing:border-box;background:rgba(22,19,34,.93);color:var(--text);
+ backdrop-filter:blur(18px);border-radius:16px;border:1px solid #ffffff24;box-shadow:0 12px 36px #0d071638;transform-origin:0 20px;animation:fan .16s ease-out}
+#moves[hidden] {display:none}
+#moves button {display:flex;align-items:center;gap:10px;height:40px;padding:0 9px;cursor:pointer;color:inherit;font:inherit;font-size:13px;font-weight:500;background:none;border:1px solid transparent;border-radius:10px;white-space:nowrap}
+#moves button:hover {background:#ffffff12}
+#moves button[aria-pressed=true] {background:#b89cff24;border-color:#b89cff90;color:#f0e8ff}
+#moves button[aria-pressed=true]::after {content:'Stop';margin-left:auto;font-size:12px;color:#ccb9ff}
+@keyframes fan {from {opacity:0;transform:scale(.85)}}
+@media (prefers-reduced-motion:reduce) {#moves {animation:none}}
 #wardrobe {position:fixed;top:110px;left:14px;z-index:3;display:grid;place-items:center;width:40px;height:40px;
  border-radius:12px;border:1px solid #fff3;background:rgba(22,19,34,.45);backdrop-filter:blur(6px);color:#f1eef8;cursor:pointer}
 #wardrobe:hover,#wardrobe[aria-expanded=true]{background:#312644;color:#e1d5ff}
