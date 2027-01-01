@@ -12,7 +12,7 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=75';
+import { loadRig } from './rig.js?v=74';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.

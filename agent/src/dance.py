@@ -114,21 +114,6 @@ sides=('Left','Right')
 q0={k:R.from_quat(rest[3+i*4:7+i*4]/32767) for i,k in enumerate(names)};h0=rest[:3]/20000
 W0={'Hips':q0['Hips']};p0={'Hips':h0}
 for k in order[1:]: W0[k]=W0[par[k]]*q0[k];p0[k]=p0[par[k]]+W0[par[k]].apply(off[k])
-# Two body waves (seconds 3 to 5 of the video): hips tucked under with the chest hollow, then the chest out and up with the
-# hips back. The capture has them in time but far too shallow, so make each part of them as deep as in the video.
-WA,WB=81,143;tt=np.arange(F);wave=E((tt-WA+7)/12)*E((WB+7-tt)/14);mid_=slice(WA+4,WB-4)
-def heading(k):
-    f=(W[k]*MQ[k].inv()).apply([0,0,1.]);return np.arctan2(f[:,0],f[:,2]),np.arcsin(np.clip(f[:,1],-1,1))
-yaw_,tuck=heading('Hips');tuck=gf(tuck,1);tuck=(tuck-tuck[mid_].mean())
-turn_=R.from_rotvec(np.c_[0*wave,wave*np.deg2rad(TURN:=10),0*wave]);side_=turn_.apply(np.c_[np.cos(yaw_),0*yaw_,-np.sin(yaw_)]);ahead=turn_.apply(np.c_[np.sin(yaw_),0*yaw_,np.cos(yaw_)])
-def deepen(k,more,lift,early=0,who=()):
-    # early: the capture trails the video there by that many frames
-    a=heading(k)[1];a=a-a[mid_].mean();a=(1+more)*gf(np.interp(tt+early,tt,a),1.2)-a
-    G=R.from_rotvec(-side_*(wave*(a+np.deg2rad(lift)))[:,None])*turn_
-    for q_ in (k,*who): W[q_]=G*W[q_]
-deepen('Hips',1.3,0,1);deepen('Spine',1,2,3);deepen('Spine1',1.6,6,4);deepen('Spine2',2.5,9,4,('LeftShoulder','RightShoulder'));deepen('Neck',0,3)
-bend=np.mean([np.linalg.norm(CP(a_)-CP(c_),axis=1) for a_,c_ in((2,4),(18,20))],0);bend=gf(bend-bend[mid_].mean(),1)
-sway=ahead*(wave*tuck/np.deg2rad(6)*.045)[:,None];sway[:,1]+=wave*(.9*np.clip(bend,-.05,.05)-.025)
 # When is a foot down? Seen from the camera it then hardly moves. (How far away she is, the capture knows less well.)
 cap={s:TILT.apply(foot_[s]) for s in sides};down={}
 for s in sides:
@@ -180,7 +165,6 @@ p=fk(W,hip);low={s:sole(s,W,p)-floor for s in sides}
 w=np.stack([on[s]+1e-4*np.exp(-low[s]*40+40*min(low[s].min(),0)) for s in sides]);l=np.stack([low[s] for s in sides])
 # of two standing feet the lower one carries her
 hip[:,1]-=gf((w*np.exp(-l*60)*l).sum(0)/(w*np.exp(-l*60)).sum(0),2.2)
-hip+=sway
 p=fk(W,hip);tg={}
 for s in sides:
     toe=p[s+'ToeBase'];g=np.zeros((F,3));tot=np.zeros(F)
@@ -189,9 +173,6 @@ for s in sides:
     g=g/np.maximum(tot,1e-9)[:,None];o=on[s][:,None];move=(g-toe)*o;move[:,1]=0
     lo=sole(s,W,p)-floor;move[:,1]=-lo*on[s]+np.maximum(0,-lo)*(1-on[s]);move[:,1]=gf(move[:,1],.8)
     tg[s]=p[s+'Foot']+move;print(s,'moved by at most',np.abs(move).max(0).round(3))
-# where a leg would be too short for it, lower the hips
-for _ in range(3):
-    need=np.max([np.linalg.norm(tg[s]-p[s+'UpLeg'],axis=1)-.985*(np.linalg.norm(off[s+'Leg'])+np.linalg.norm(off[s+'Foot'])) for s in sides],0)*(wave>0);hip[:,1]-=1.5*gf(np.maximum(0,need),2.5);p=fk(W,hip)
 W1=dict(W);p=fk(W1,hip)
 for s in sides: print(s,'leg short by',ik(s+'UpLeg',s+'Leg',s+'Foot',tg[s],W1,p).round(3))
 
