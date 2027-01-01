@@ -1,9 +1,11 @@
 """Fits a captured dance (DIR/cap.glb, from SAM 3D Body on Comfy Cloud) to Mira: python3 src/dance.py DIR, writes dance.bin.
 With DIR/hips.json (how far to the side her hips are in the video, in metres) the video shows her only down to the thighs:
-then the legs are made up here (see "The legs are made up"), and the result is sway.bin.
+then the legs are made up here (see "The legs are made up"), and the result is sway.bin, or groove.bin if hips.json has the
+tilt of her hips as well.
 DIR/body.json is the dump that yoga.py describes; the first part, up to the turns of every bone, is the same as there."""
 import sys,os
-DIR=sys.argv[1];MADE=os.path.exists(DIR+'/hips.json');FRAMES,FPS=232 if MADE else 394,30
+DIR=sys.argv[1];MADE=os.path.exists(DIR+'/hips.json');HIPS=__import__('json').load(open(DIR+'/hips.json')) if MADE else []
+GROOVE=isinstance(HIPS,dict);FRAMES,FPS=390 if GROOVE else 232 if MADE else 394,30
 import json,struct,numpy as np
 from scipy.spatial.transform import Rotation as R
 def load(f):
@@ -134,23 +136,29 @@ floor=min(sole(s,{k:tile(W0[k],1) for k in names},{k:p0[k][None] for k in names}
 if MADE:
     # The legs are made up: her hips swing over one foot, whose leg carries her, and that side of the pelvis rises; the other knee
     # softens inwards with the heel off the floor, and that light foot takes a small step now and then.
-    side=np.array(json.load(open(DIR+'/hips.json')))*1.35;t=np.arange(F);n_=np.clip(side/.08,-1.2,1.2) # + = her left
+    t=np.arange(F);walk=np.zeros((F,2)) # + = her left
+    if GROOVE: # she also walks about: her feet follow the slow part of her way, and the quick part is the swing
+        side=np.array(HIPS['side']);walk[:,0]=gf(side,26);side=side-walk[:,0];side*=1.5;walk[:,0]-=walk[0,0]
+        z=gf(TILT.apply(CP(1))[:,2],9)*.7;walk[:,1]=z-z[0];n_=np.clip(side/.06,-1.2,1.2)
+    else: side=np.array(HIPS)*1.35;n_=np.clip(side/.08,-1.2,1.2)
     up_=W['Hips']*MQ['Hips'].inv();f=up_.apply([0,0,1.]);yaw=gf(np.arctan2(f[:,0],f[:,2]),2);yaw=yaw-yaw.mean()+np.clip(yaw.mean(),-.15,.15)
-    W['Hips']=R.from_rotvec(np.c_[0*t,0*t,np.deg2rad(10)*gf(n_,1.5)])*W['Hips']
+    W['Hips']=R.from_rotvec(np.c_[0*t,0*t,np.deg2rad(np.array(HIPS['tilt'])*1.2 if GROOVE else 10*gf(n_,1.5))])*W['Hips']
     mid0=(p0['LeftToeBase']+p0['RightToeBase'])/2
     # (foot, first frame, last frame, to the side, forward), from the middle between her feet
     FEET=dict(Left=(.105,.02),Right=(-.105,-.02))
     STEPS=[('Right',43,58,-.05,.085),('Left',68,84,.15,.05),('Right',97,113,-.13,-.04),('Left',134,150,.06,.07),('Left',158,172,.13,-.02),('Right',180,195,-.05,.08),('Left',213,228,.11,.03)]
+    if GROOVE: STEPS=[('Right',5,19,-.10,-.02),('Left',27,42,.10,.03),('Right',54,68,-.05,.06),('Left',76,90,.14,.02),('Right',119,133,-.04,.08),('Left',134,148,.12,-.02),('Right',155,169,-.13,-.02),
+        ('Left',174,189,.05,.09),('Right',201,216,-.13,.03),('Left',246,261,.13,0),('Right',291,305,-.13,0),('Left',307,321,.04,.09),('Right',326,339,-.10,-.02),('Left',341,354,.11,.03)]
     ball={};air={};spans={s:[] for s in sides}
     for s in sides:
         at=np.tile(np.r_[FEET[s],0],(F,1))[:,[0,2,1]].astype(float);air[s]=np.zeros(F);z0=0
         for s_,a,b,x,z in STEPS:
             if s_!=s: continue
-            y=np.clip((t-a)/(b-a),0,1);e=E(y)[:,None];at=at*(1-e)+np.array([x,0,z])*e;air[s]+=np.sin(np.pi*y)**2*(y<1);spans[s].append([z0,a]);z0=b
+            y=np.clip((t-a)/(b-a),0,1);e=E(y)[:,None];at=at*(1-e)+np.array([x+walk[min(b+8,F-1),0],0,z+walk[min(b+8,F-1),1]])*e;air[s]+=np.sin(np.pi*y)**2*(y<1);spans[s].append([z0,a]);z0=b
         spans[s].append([z0,F]);ball[s]=at+[mid0[0],p0[s+'ToeBase'][1],mid0[2]];ball[s][:,1]+=.035*air[s]
     down=spans;on={s:1-np.clip(air[s]*3,0,1) for s in sides}
-    back=TILT.apply(CP(1))[:,2];back=gf(back-back.mean(),3)*.45
-    hip=np.c_[mid0[0]+side,h0[1]-.022-.026*(1-np.abs(np.clip(n_,-1,1)))**1.5,h0[2]+back];hip[:,1]=gf(hip[:,1],2.5)
+    back=TILT.apply(CP(1))[:,2];back=walk[:,1] if GROOVE else gf(back-back.mean(),3)*.45
+    hip=np.c_[mid0[0]+walk[:,0]+side,h0[1]-.022-.026*(1-np.abs(np.clip(n_,-1,1)))**1.5,h0[2]+back];hip[:,1]=gf(hip[:,1],2.5)
     need=np.zeros(F);tg={};pole={}
     for s in sides:
         o_=1 if s=='Left' else -1;free=gf(np.clip(-o_*n_*.95+.12,0,1),2.5);free=np.maximum(free,.8*air[s])
@@ -219,7 +227,7 @@ else:
     W1=dict(W);p=fk(W1,hip)
     for s in sides: print(s,'leg short by',ik(s+'UpLeg',s+'Leg',s+'Foot',tg[s],W1,p).round(3))
 
-if MADE: # the dancer's hand is in her long hair; beside Mira's face it needs more room
+if MADE and not GROOVE: # the dancer's hand is in her long hair; beside Mira's face it needs more room
     p=fk(W1,hip);ik('RightArm','RightForeArm','RightHand',p['RightHand']+(1-E((t-38)/16))[:,None]*[-.085,-.035,.015],W1,p)
 # In from her usual stance, and back to it: first one foot steps, then the other, and her arms swing along.
 IN,OUT=34,44
@@ -232,15 +240,16 @@ def bridge(n,A,B,ha,hb,fa,fb,steps,arc=.045):
         for k in(s+'Foot',s+'ToeBase'): X[k]=mixR(tile(A[k],n),tile(B[k],n),z[:,0])
     p=fk(X,h)
     for s in steps: ik(s+'UpLeg',s+'Leg',s+'Foot',T[s],X,p)
-    if MADE: # the hand goes up to her face, and down again, around her and not through her
+    if MADE and not(GROOVE and A is a1): # the hand goes up to her face, and down again, around her and not through her
         for k in order: # wrists and fingers turn with the forearm
             if 'Hand' in k: a=par[k];X[k]=X[a]*mixR(tile(A[a].inv()*A[k],n),tile(B[a].inv()*B[k],n),e)
-        p=fk(X,h);v=np.sin(np.pi*x)[:,None];tgt=p['RightHand']+v**2*[-.10,0,.15] # elbow down and out
-        a_=p['RightArm'];ax=u(tgt-a_);q_=u(p['RightForeArm']-a_-ax*((p['RightForeArm']-a_)*ax).sum(1,keepdims=True));d_=np.array([-.75,-.6,-.25]);d_=u(d_-ax*(ax@d_)[:,None])
-        m=np.minimum(1,1.6*v);q_=u(q_*(1-m)+d_*m);L=np.linalg.norm(tgt-a_,axis=1,keepdims=True);A1,C1=np.linalg.norm(off['RightForeArm']),np.linalg.norm(off['RightHand']);L=np.minimum(L,(A1+C1)*.995)
+        H_,o_=('Left',-1) if GROOVE else ('Right',1)
+        p=fk(X,h);v=np.sin(np.pi*x)[:,None];tgt=p[H_+'Hand']+v**2*[-.10*o_,0,.15] # elbow down and out
+        a_=p[H_+'Arm'];ax=u(tgt-a_);q_=u(p[H_+'ForeArm']-a_-ax*((p[H_+'ForeArm']-a_)*ax).sum(1,keepdims=True));d_=np.array([-.75*o_,-.6,-.25]);d_=u(d_-ax*(ax@d_)[:,None])
+        m=np.minimum(1,1.6*v);q_=u(q_*(1-m)+d_*m);L=np.linalg.norm(tgt-a_,axis=1,keepdims=True);A1,C1=np.linalg.norm(off[H_+'ForeArm']),np.linalg.norm(off[H_+'Hand']);L=np.minimum(L,(A1+C1)*.995)
         al=(A1*A1-C1*C1+L*L)/(2*L);kn=a_+ax*al+q_*np.sqrt(np.maximum(0,A1*A1-al*al))
-        loc={k:X[par[k]].inv()*X[k] for k in names if k.startswith('RightHand')}
-        X['RightArm']=aim(p['RightForeArm']-a_,kn-a_)*X['RightArm'];X['RightForeArm']=aim(p['RightHand']-p['RightForeArm'],a_+ax*L-kn)*X['RightForeArm']
+        loc={k:X[par[k]].inv()*X[k] for k in names if k.startswith(H_+'Hand')}
+        X[H_+'Arm']=aim(p[H_+'ForeArm']-a_,kn-a_)*X[H_+'Arm'];X[H_+'ForeArm']=aim(p[H_+'Hand']-p[H_+'ForeArm'],a_+ax*L-kn)*X[H_+'ForeArm']
         for k in order:
             if k in loc: X[k]=X[par[k]]*loc[k]
     return X,h
@@ -292,7 +301,7 @@ q[1:]*=np.cumprod(np.sign((q[1:]*q[:-1]).sum(-1,keepdims=True)),0)
 step=np.rad2deg(2*np.arccos(np.clip(np.abs((q[1:]*q[:-1]).sum(-1)),0,1)));i=np.unravel_index(step.argmax(),step.shape);print('fastest joint',step.max().round(1),'deg/frame',names[i[1]],'at',i[0])
 row=np.c_[hf*20000,q.reshape(N,-1)*32767].round();assert np.abs(row).max()<32768;row=row.astype('<i2');row[0]=rest
 e2=np.sign((row[-1,3:].reshape(-1,4).astype(float)*rest[3:].reshape(-1,4)).sum(1));r_=rest.copy();r_[3:]=(rest[3:].reshape(-1,4)*e2[:,None]).ravel();row[-1]=r_
-out=gzip.compress(np.diff(row,axis=0,prepend=0).astype('<i2').T.tobytes(),9,mtime=0);open('sway.bin' if MADE else 'dance.bin','wb').write(out);print('frames',N,'bytes',len(out),'hip x',hf[:,0].min().round(2),hf[:,0].max().round(2),'z',hf[:,2].min().round(2),hf[:,2].max().round(2))
+out=gzip.compress(np.diff(row,axis=0,prepend=0).astype('<i2').T.tobytes(),9,mtime=0);open('groove.bin' if GROOVE else 'sway.bin' if MADE else 'dance.bin','wb').write(out);print('frames',N,'bytes',len(out),'hip x',hf[:,0].min().round(2),hf[:,0].max().round(2),'z',hf[:,2].min().round(2),hf[:,2].max().round(2))
 # how evenly everything moves
 for k in('LeftHand','RightHand','Hips','Head'):
     a=np.linalg.norm(np.diff(p[k],3,axis=0),axis=1)*1000;print(k,'jerk mm/frame^3: usual',np.median(a).round(1),'most',a.max().round(1),'at',int(a.argmax()))

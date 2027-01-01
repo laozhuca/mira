@@ -161,14 +161,15 @@ html[data-light="1"] #credit { color: #5d5050; }
 #welcome button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 
 /* Outfit picker keeps Mira visible while trying on a look. */
-#vr {top:302px}
+#vr {top:350px}
 #sway {top:254px}
+#groove {top:302px}
 #dance {top:206px}
 #yoga {top:158px}
-#yoga,#dance,#sway {position:fixed;left:14px;z-index:2;display:grid;place-items:center;width:40px;height:40px;
+#yoga,#dance,#sway,#groove {position:fixed;left:14px;z-index:2;display:grid;place-items:center;width:40px;height:40px;
  border-radius:12px;border:1px solid #fff3;background:rgba(22,19,34,.45);backdrop-filter:blur(6px);color:#f1eef8;cursor:pointer}
-#yoga:hover,#dance:hover,#sway:hover,#yoga[aria-pressed=true],#dance[aria-pressed=true],#sway[aria-pressed=true]{background:#312644;color:#e1d5ff}
-#yoga:disabled,#dance:disabled,#sway:disabled{opacity:.6;cursor:default}
+#yoga:hover,#dance:hover,#sway:hover,#groove:hover,#yoga[aria-pressed=true],#dance[aria-pressed=true],#sway[aria-pressed=true],#groove[aria-pressed=true]{background:#312644;color:#e1d5ff}
+#yoga:disabled,#dance:disabled,#sway:disabled,#groove:disabled{opacity:.6;cursor:default}
 #wardrobe {position:fixed;top:110px;left:14px;z-index:3;display:grid;place-items:center;width:40px;height:40px;
  border-radius:12px;border:1px solid #fff3;background:rgba(22,19,34,.45);backdrop-filter:blur(6px);color:#f1eef8;cursor:pointer}
 #wardrobe:hover,#wardrobe[aria-expanded=true]{background:#312644;color:#e1d5ff}

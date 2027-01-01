@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=83';
+import { Avatar } from './avatar.js?v=84';
 
 const $ = (id) => document.getElementById(id);
 const log = $('log'), statusEl = $('status'), micBtn = $('mic'), interimEl = $('interim');
@@ -77,7 +77,7 @@ for (const [key,label] of Object.entries(outfits)) {
 }
 // Yoga and dancing: she does it in whatever she is wearing. Again to stop.
 async function perform(clip) {
-  const id = clip.toLowerCase(), b = $(id), name = { Sway: 'Dance 2' }[clip] || clip;
+  const id = clip.toLowerCase(), b = $(id), name = { Sway: 'Dance 2', Groove: 'Dance 3' }[clip] || clip;
   if (b.getAttribute('aria-pressed') === 'true') { avatar.stopShow(); return; }
   if (b.disabled || !avatar.arrived) return;
   const done = waiting(id, clip === 'Yoga' ? 'Getting ready for yoga…' : 'Getting ready to dance…');
@@ -91,8 +91,8 @@ async function perform(clip) {
   } catch (e) { console.error(e); addMsg('error', 'Mira couldn’t get ready for that. Please try again.'); }
   finally { done(); b.disabled = false; b.setAttribute('aria-pressed', 'false'); b.title = name; }
 }
-const yoga = () => perform('Yoga'), dance = () => perform('Dance'), sway = () => perform('Sway');
-$('yoga').onclick = yoga; $('dance').onclick = dance; $('sway').onclick = sway;
+const yoga = () => perform('Yoga'), dance = () => perform('Dance'), sway = () => perform('Sway'), groove = () => perform('Groove');
+$('yoga').onclick = yoga; $('dance').onclick = dance; $('sway').onclick = sway; $('groove').onclick = groove;
 function showLooks(open) {
   $('looks').hidden=!open;
   $('wardrobe').setAttribute('aria-expanded',String(open));
@@ -195,6 +195,7 @@ const vrMenu = [
   { label: 'Yoga', icon: '🧘', pick: yoga, on: () => avatar.inYoga },
   { label: 'Dance', icon: '💃', pick: dance, on: () => avatar.inDance },
   { label: 'Dance 2', icon: '🎶', pick: sway, on: () => avatar.inSway },
+  { label: 'Dance 3', icon: '🎵', pick: groove, on: () => avatar.inGroove },
 ];
 async function showVR() {
   if (!avatar.canVR()) return;

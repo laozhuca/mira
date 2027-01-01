@@ -43,7 +43,7 @@ export function motion(nodes,period){
   learnt[key]={frames,clip:[0,count,fps]};clips[key]={duration:(count-1)/fps};
  }
  function sample(key,t){
-  if(key!=='Elegant')return {entry:duration,pose:key==='Idle'?idle:read(key,t),hair:press(key,t),floor:learnt[key]?1:0,lively:key==='Dance'||key==='Sway'?1:0};
+  if(key!=='Elegant')return {entry:duration,pose:key==='Idle'?idle:read(key,t),hair:press(key,t),floor:learnt[key]?1:0,lively:key==='Dance'||key==='Sway'||key==='Groove'?1:0};
   const stop=t-period;
   const pose=read('stop',stop);
   return {entry:t,pose:stop<2.91?pose:blend(pose,idle,ease((stop-2.91)/.94))};
