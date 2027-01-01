@@ -232,6 +232,66 @@ else:
 
 if MADE and not GROOVE: # the dancer's hand is in her long hair; beside Mira's face it needs more room
     p=fk(W1,hip);ik('RightArm','RightForeArm','RightHand',p['RightHand']+(1-E((t-38)/16))[:,None]*[-.085,-.035,.015],W1,p)
+if GROOVE:
+    # This dance is told with the hands, and the capture can't read fingers this small and blurred: it opens them, and often turns
+    # the hand over. So these are read off the video by eye. TURN: (frame, where the hand points, where its back faces), in the
+    # camera's directions (her left, up, towards it); None leaves it to the capture. SHAPE: (frame, hand shape or None).
+    POINTS={'open':dict(Index=(6,10,6,1),Middle=(5,9,6,0),Ring=(6,10,6,-.5),Pinky=(8,12,8,-2),Thumb=((.8,.55,.15),(.92,.32,.18),(.95,.25,.12))),
+        'point':dict(Index=(2,6,4,2),Middle=(62,38,20,0),Ring=(70,42,24,-1),Pinky=(66,38,22,-4),Thumb=((.72,.42,.55),(.86,.05,.5),(.88,-.15,.45))),
+        'heart':dict(Index=(44,66,22,-9),Middle=(80,98,58,-1),Ring=(84,100,60,-1),Pinky=(86,98,58,-2),Thumb=((.85,.22,.47),(.87,.24,.43),(.78,.52,.34)))}
+    flat=((-.1,1,.1),(.1,.1,-1));rest_=((.35,-.25,.9),(0,.9,.3));hang=((0,-.95,.3),(0,.3,.95));face_=((.1,1,.1),(0,.1,-1))
+    sweepR=((-1,.15,.2),(0,-.95,-.25));sweepL=((.95,-.2,.2),(0,-.5,-.85))
+    TURN=dict(Right=[(61,None),(66,*flat),(71,*sweepR),(73,*sweepR),(77,None),(97,None),(101,(-.1,1,0),(-.7,0,.7)),(108,(-.15,1,0),(-.6,.1,.8)),(120,(.02,1,0),(-.5,.1,.85)),(126,(.15,1,0),(-.35,.2,.9)),(132,(.3,.95,0),(-.25,.3,.9)),
+            (138,(.35,.9,0),(-.25,.3,.9)),(150,(.3,.95,0),(-.3,.25,.9)),(162,(.4,.9,0),(-.3,.3,.9)),(166,(.3,.9,.2),(-.3,.3,.9)),(171,None),(199,None),(204,*flat),(209,*sweepR),(211,*sweepR),(215,None),(241,None),
+            (246,(-.1,1,0),(-.5,.1,.85)),(252,(0,1,0),(-.3,.1,.95)),(258,(0,1,0),(-.2,.1,.97)),(264,(-.25,1,0),(-.2,.25,.93)),(270,(-.35,.9,0),(-.1,.25,.95)),(276,(-.35,.9,0),(-.1,.25,.95)),(282,(-.1,1,-.2),(-.2,.35,.9)),
+            (288,(0,1,0),(-.3,.1,.95)),(294,(-.05,1,0),(-.3,.1,.95)),(300,(-.6,.75,0),(-.2,.3,.93)),(307,(-.75,-.6,.25),(-.45,.5,.75)),(312,(-.85,-.4,.2),(-.3,.5,.8)),(318,(-.75,.65,0),(-.1,.35,.93)),(324,(-.75,.65,0),(-.1,.35,.93)),(330,(-.85,.5,0),(-.1,.35,.93)),
+            (342,(-.88,.42,0),(-.05,.35,.93)),(348,(-.95,0,.05),(0,.4,.9)),(354,(-.7,.7,0),(-.05,.3,.95)),(360,(-.82,.5,0),(-.05,.35,.93)),(366,(-.88,.4,0),(-.05,.35,.93)),(372,(-.65,.75,0),(-.05,.3,.95)),(389,(-.65,.75,0),(-.05,.3,.95))],
+        Left=[(43,None),(48,*rest_),(54,*hang),(60,*face_),(66,*rest_),(71,*sweepL),(73,*sweepL),(77,None),(97,None),(102,(-.1,1,0),(.55,.05,.8)),(108,(.3,.95,0),(.5,.2,.85)),(120,(.15,1,-.05),(.45,.2,.87)),(132,(.15,.95,-.2),(.35,.3,.88)),
+            (150,(.1,.95,-.2),(.35,.3,.88)),(162,(-.1,1,0),(.4,.3,.85)),(166,(-.05,.9,.2),(.4,.3,.85)),(171,None),(181,None),(186,*rest_),(192,*hang),(198,*face_),(204,*rest_),(209,*sweepL),(211,*sweepL),(215,None),(241,None),(246,(.15,1,-.1),(.4,.3,.85)),
+            (252,(.1,1,-.05),(.3,.2,.93)),(258,(.05,1,-.05),(.3,.2,.93)),(264,(.45,.85,-.1),(.2,.3,.93)),(270,(.35,.93,0),(.1,.15,.98)),(276,(.1,1,0),(.1,.1,1)),(282,(.45,.8,-.25),(.2,.4,.88)),(288,(.4,.85,-.25),(.2,.4,.88)),
+            (294,(.1,1,-.1),(.2,.2,.95)),(300,(.4,.9,.1),(.1,.05,1)),(308,None),(342,None),(348,(.75,.65,0),(0,.3,.95)),(353,None),(355,None),(360,(.75,.6,0),(0,.3,.95)),(366,(.72,.65,0),(0,.3,.95)),(371,None),(389,None)])
+    SHAPE=[(46,None),(51,'open'),(75,'open'),(80,None),(96,None),(100,'point'),(165,'point'),(171,None),(184,None),(189,'open'),(213,'open'),(218,None),(234,None),(238,'point'),(249,'point'),(254,'heart'),(304,'heart'),(308,None),(312,None),(317,'heart'),(389,'heart')]
+    from scipy.spatial.transform import Slerp
+    def track(keys,make,blank):
+        w=gf(np.interp(t,[k[0] for k in keys],[float(k[1] is not None) for k in keys]),1);k_=[k for k in keys if k[1] is not None]
+        q=Slerp([k[0] for k in k_],R.concatenate([make(k) for k in k_]))(np.clip(t,k_[0][0],k_[-1][0]));return smooth(q,1.3),w
+    for s in sides:
+        F_=u(MP[s+'HandMiddle1']-MP[s+'Hand']);x=MP[s+'HandIndex1']-MP[s+'HandPinky1'];T_=u(x-F_*(x@F_));o_=1 if s=='Left' else -1;K_=np.cross(T_,F_)*o_
+        base=R.from_matrix(np.stack([F_,K_,np.cross(F_,K_)],1))
+        def aimed(k):
+            d=u(np.array(k[1],float));b_=np.array(k[2],float);b_=u(b_-d*(b_@d));return R.from_matrix(np.stack([d,b_,np.cross(d,b_)],1))*base.inv()
+        q,w=track(TURN[s],aimed,None);cur=W1[s+'Hand']*MQ[s+'Hand'].inv();H=mixR(cur,q,w)
+        hb={k:W1[s+'Hand'].inv()*W1[k] for k in names if k.startswith(s+'Hand') and k!=s+'Hand'}
+        W1[s+'Hand']=H*MQ[s+'Hand']
+        for k in hb: W1[k]=W1[s+'Hand']*hb[k]
+        bend=np.cross(F_,-K_) # closes the fingers
+        for fn in('Index','Middle','Ring','Pinky','Thumb'):
+            bones=[s+'Hand'+fn+str(i) for i in(1,2,3)];dirs=[u(MP[bones[1]]-MP[bones[0]]),u(MP[bones[2]]-MP[bones[1]])];dirs.append(u(2*dirs[1]-dirs[0]) if fn!='Thumb' else dirs[1])
+            for i,k in enumerate(bones):
+                def shaped(key):
+                    v=POINTS[key[1]][fn]
+                    if fn=='Thumb': return aim(dirs[i],u(F_*v[i][0]+T_*v[i][1]-K_*v[i][2]))
+                    a0=np.rad2deg(np.arctan2(-dirs[i]@K_,dirs[i]@F_));side_=np.rad2deg(np.arctan2(dirs[i]@T_,dirs[i]@F_))
+                    return R.from_rotvec(bend*np.deg2rad(sum(v[:i+1])-a0))*R.from_rotvec(np.cross(F_,T_)*np.deg2rad(v[3]-side_))
+                q,w=track(SHAPE,shaped,None);W1[k]=mixR(W1[k],H*q*MQ[k],w)
+        # How far that turns her forearm: none when the thumb lies in the plane in which the elbow bends, about a right angle at most
+        # either way. Where it is more, her elbow swings a little round the line from shoulder to wrist
+        # (not far, or it would cut into her ribs), and the hand stops short of the dancer's.
+        # Bone and wrist take half each of what is left, or the wrist would be wrung.
+        D_=lambda k:W1[k]*MQ[k].inv();fb=u(MP[s+'Hand']-MP[s+'ForeArm']);z0=u(np.array([0,0,1.])-fb*fb[2])
+        def forearm():
+            ax=u(W1[s+'ForeArm'].apply(off[s+'Hand']));ua=u(W1[s+'Arm'].apply(off[s+'ForeArm']));flat_=lambda v:u(v-ax*(v*ax).sum(1,keepdims=True));ang=lambda a,b:np.arctan2((np.cross(a,b)*ax).sum(1),(a*b).sum(1))
+            into=flat_(np.cross(D_(s+'Arm').apply(np.cross(fb,z0)),ax));bent=np.rad2deg(np.arccos(np.clip((ua*ax).sum(1),-1,1)));w=E((bent-25)/30)[:,None]
+            into=flat_(gf(u(into*(1-w)+flat_(-ua)*w),2,axis=0));hd=D_(s+'Hand').apply(F_);v=-o_*ang(into,flat_(aim(hd,ax).apply(D_(s+'Hand').apply(T_))))
+            return ax,into,flat_,ang,hd,np.where(v<-np.deg2rad(110),v+2*np.pi,v) # + = palm up
+        ax,into,flat_,ang,hd,v=forearm();back_=gf(np.clip(v-np.deg2rad(95),0,np.deg2rad(14)),5);p=fk(W1,hip);line=u(p[s+'Hand']-p[s+'Arm']);sw_=R.from_rotvec(line*(-o_*back_)[:,None])
+        for k in(s+'Arm',s+'ForeArm'): W1[k]=sw_*W1[k]
+        print(s,'palm turned up',np.rad2deg(v)[::6].round().astype(int).tolist())
+        ax,into,flat_,ang,hd,v=forearm();lim=np.deg2rad(150);ok=np.where(v>lim-.3,lim-.3*np.exp(-(v-lim+.3)/.3),v);less=R.from_rotvec(hd*(-o_*gf(ok-v,2.5))[:,None])
+        for k in names:
+            if k.startswith(s+'Hand'): W1[k]=less*W1[k]
+        ax,into,flat_,ang,hd,v=forearm();print(s,'after',np.rad2deg(v)[::6].round().astype(int).tolist())
+        half=R.from_rotvec(ax*(-o_*gf(v,2)*.5)[:,None]).apply(into);now=flat_(D_(s+'ForeArm').apply(z0));W1[s+'ForeArm']=R.from_rotvec(ax*ang(now,half)[:,None])*W1[s+'ForeArm']
 # In from her usual stance, and back to it: first one foot steps, then the other, and her arms swing along.
 IN,OUT=34,44
 def bridge(n,A,B,ha,hb,fa,fb,steps,arc=.045):
