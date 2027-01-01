@@ -120,7 +120,8 @@ export function drape(mesh,body,bind,{nodes,tri,edges,across,skin:spots,touch,ga
    // In a tight fold (a raised arm) there is no room to keep: pushing there would only make the cloth tremble.
    least=room[i]+2*Math.min(0,least);
    if(away<least){
-    const f=Math.min(.02,least-away)/(nx*nx+ny*ny+nz*nz||1);X+=f*nx;Y+=f*ny;Z+=f*nz;
+    // Between skin facing opposite ways, as in the armpit, the directions cancel out: dividing by what is left would fling it.
+    const f=Math.min(.02,least-away)/Math.max(.6,nx*nx+ny*ny+nz*nz);X+=f*nx;Y+=f*ny;Z+=f*nz;
     // Cotton doesn't slide freely on skin: most of its movement along with her stays.
     for(let c=a;c<a+3;c++)old[c]+=.6*((c===a?X:c===a+1?Y:Z)-old[c]);
    }
