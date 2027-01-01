@@ -4,8 +4,8 @@ import * as T from 'three';
 // so a hand can press its own (one controller is enough); it can press the other hand's too, and with
 // bare hands a fingertip can touch them. They are hidden until A or B (X or Y) on that controller is
 // pushed, and again hides them; a bare hand has no such button, and shows them while it tilts up. menu: [{label, icon or image, pick or items, on}, ...]
-const RAD=Math.PI/180,ROWS=[50*RAD,34*RAD],STEP=15.5*RAD, // two rows of up to three, above the hand
- FAR=.34,SIZE=.078,RAISED=20*RAD,REACH=.16;
+const RAD=Math.PI/180,RISE=42*RAD,FAR=.36, // the middle of the set, seen from the hand
+ SIZE=.078,GAP=.092,RAISED=20*RAD,REACH=.16; // GAP: from one button to the next, in a flat grid that faces the viewer
 const clamp=x=>Math.max(0,Math.min(1,x));
 
 function picture({label,icon,image}){
@@ -39,17 +39,17 @@ export function createButtons(origin,session,space,menu){
  const back={label:'Back',icon:'↩',back:true},pages=new Map([[null,menu]]);
  for(const item of menu)if(item.items)pages.set(item,[...item.items,back]);
  const textures=new Map();for(const items of pages.values())for(const item of items)if(!textures.has(item))textures.set(item,picture(item));
- const eye=new T.Vector3(),dir=new T.Vector3(),q=new T.Quaternion(),m=new T.Matrix4(),up=new T.Vector3(0,1,0),tip=new T.Vector3();
+ const eye=new T.Vector3(),dir=new T.Vector3(),q=new T.Quaternion(),m=new T.Matrix4(),up=new T.Vector3(0,1,0),tip=new T.Vector3(),middle=new T.Vector3();
  const taken=new Set(),hands=new Map();
  function hand(side){
   if(hands.has(side))return hands.get(side);
-  const h={group:new T.Group(),pages:new Map(),page:null,yaw:null,raised:0,at:new T.Vector3(),ray:null,over:null,touched:false,shown:false,open:false,held:true};
+  const h={group:new T.Group(),turn:new T.Quaternion(),pages:new Map(),page:null,yaw:null,raised:0,at:new T.Vector3(),ray:null,over:null,touched:false,shown:false,open:false,held:true};
   for(const [key,items] of pages)h.pages.set(key,items.map((item,i)=>{
    const face=new T.Mesh(plane,material({map:textures.get(item)})),rim=new T.Mesh(edge,material({map:frame}));
    face.renderOrder=31;rim.renderOrder=30;rim.position.z=-.001;
    const g=new T.Group();g.add(rim,face);h.group.add(g);
- const row=i<3?0:1,wide=Math.min(3,items.length-row*3),up=ROWS[row];
-   return {item,g,face,rim,up,turn:((wide-1)/2-i%3)*STEP/Math.cos(up),at:new T.Vector3()};
+   const n=items.length,across=n>9?4:3,rows=Math.ceil(n/across),row=Math.floor(i/across),wide=Math.min(across,n-row*across);
+   return {item,g,face,rim,x:(i%across-(wide-1)/2)*GAP,y:((rows-1)/2-row)*GAP,at:new T.Vector3()};
   }));
   // the hand itself: a controller as a small pointer, a bare hand as its joints
   h.dot=new T.Mesh(ball,material({color:0xd9cfff,opacity:.9}));h.dot.scale.set(.012,.012,.012);h.dot.renderOrder=32;
@@ -81,9 +81,9 @@ export function createButtons(origin,session,space,menu){
   h.idle=pitch<RAISED?(h.idle||0)+dt:0;if(h.idle>6)h.page=null;
   if(bare)h.open=h.idle<(h.open?1.5:.01);
   h.raised+=((pitch>RAISED-.1?1:0)-h.raised)*(1-Math.exp(-dt*10));
-  for(const b of buttons(h)){
-   const a=h.yaw+b.turn;b.at.set(-Math.sin(a)*Math.cos(b.up),Math.sin(b.up),-Math.cos(a)*Math.cos(b.up)).multiplyScalar(FAR).add(h.at);
-  }
+  middle.set(-Math.sin(h.yaw)*Math.cos(RISE),Math.sin(RISE),-Math.cos(h.yaw)*Math.cos(RISE)).multiplyScalar(FAR).add(h.at);
+  h.turn.setFromRotationMatrix(m.lookAt(eye,middle,up));
+  for(const b of buttons(h))b.at.set(b.x,b.y,0).applyQuaternion(h.turn).add(middle);
   h.dot.position.copy(h.at);
   h.beam.position.copy(h.at);h.beam.quaternion.copy(q);
   let n=0;
@@ -139,7 +139,7 @@ export function createButtons(origin,session,space,menu){
     for(const [key,list] of h.pages)for(const b of list){
      b.g.visible=key===h.page;if(!b.g.visible)continue;
      const hot=over.has(b),on=!!b.item.on?.();
-     b.g.position.copy(b.at);b.g.quaternion.setFromRotationMatrix(m.lookAt(eye,b.at,up));
+     b.g.position.copy(b.at);b.g.quaternion.copy(h.turn);
      b.g.scale.setScalar(b.g.scale.x+((hot?1.18:1)-b.g.scale.x)*(1-Math.exp(-dt*16)));
      b.face.material.opacity=hot?1:show;b.rim.visible=hot||on;b.rim.material.color.set(hot?0xffffff:0xb79bff);
     }
