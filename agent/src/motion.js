@@ -43,7 +43,7 @@ export function motion(nodes,period){
   learnt[key]={frames,clip:[0,count,fps]};clips[key]={duration:(count-1)/fps};
  }
  function sample(key,t){
-  if(key!=='Elegant')return {entry:duration,pose:key==='Idle'?idle:read(key,t),hair:press(key,t),floor:learnt[key]?1:0};
+  if(key!=='Elegant')return {entry:duration,pose:key==='Idle'?idle:read(key,t),hair:press(key,t),floor:learnt[key]?1:0,lively:key==='Dance'?1:0};
   const stop=t-period;
   const pose=read('stop',stop);
   return {entry:t,pose:stop<2.91?pose:blend(pose,idle,ease((stop-2.91)/.94))};
@@ -66,5 +66,5 @@ export function motion(nodes,period){
   return 1-ease((u+.4)/1.05);
  }
  const rest=Object.fromEntries(bones.map((b,j)=>[b.name,new T.Quaternion().fromArray(idle,3+j*4)]));
- return {apply,sample,learn,clips,rest,mix:(a,b,w)=>({entry:b.entry,pose:blend(a.pose,b.pose,w),hair:share(a.hair,b.hair,w),floor:T.MathUtils.lerp(a.floor||0,b.floor||0,w)})};
+ return {apply,sample,learn,clips,rest,mix:(a,b,w)=>({entry:b.entry,pose:blend(a.pose,b.pose,w),hair:share(a.hair,b.hair,w),floor:T.MathUtils.lerp(a.floor||0,b.floor||0,w),lively:T.MathUtils.lerp(a.lively||0,b.lively||0,w)})};
 }

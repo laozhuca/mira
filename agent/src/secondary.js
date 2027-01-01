@@ -88,12 +88,23 @@ export function secondary(nodes,rest){
   const freq=31-16*u+1.6*Math.sin(id*2.4);
   locks.push({bone,u,lag:follower(head,bone.position.clone(),freq,.56+.04*Math.cos(id*1.7))});
  }
- const follow=(key,offset,freq)=>follower(nodes['mixamorig'+key],new Vector3(...offset),freq,.61);
- const trunk=follow('Spine2',[0,.06,.1],23),pelvis=follow('Hips',[0,.02,.04],26);
+ // Two sets of springs: stiff ones for everyday movement, and for dancing soft ones, which trail behind, swing
+ // past and take a moment to settle. share: how much of their longer way counts.
+ let loose=0;
+ const follow=(key,offset,freq,soft,share)=>{
+  const node=nodes['mixamorig'+key],at=new Vector3(...offset),tight=follower(node,at,freq,.61),slack=follower(node,at,soft,.27),calm=new Vector3(),even=new Vector3();
+  return dt=>{
+   // Evened out twice over a few hundredths of a second, or every step between two captured poses would show as a jolt.
+   const a=tight(dt),b=slack(dt),k=dt>.15?1:1-Math.exp(-dt/.026);
+   calm.lerp(b,k);even.lerp(calm,k);
+   return a.multiplyScalar(1-loose).addScaledVector(even,loose*share);
+  };
+ };
+ const trunk=follow('Spine2',[0,.06,.1],23,15.5,.28),pelvis=follow('Hips',[0,.02,.04],26,15,.28);
  const sides=['Left','Right'].map((s,i)=>({
-  side:s,suffix:i?'.R':'.L',shoulder:follow(s+'Arm',[0,0,0],21),
-  arm:follow(s+'Arm',[0,.16,0],26),hip:follow(s+'UpLeg',[0,0,0],24),
-  thigh:follow(s+'UpLeg',[0,.18,0],29),calf:follow(s+'Leg',[0,.16,0],33)
+  side:s,suffix:i?'.R':'.L',shoulder:follow(s+'Arm',[0,0,0],21,i?16.6:16,.28), // never quite in step
+  arm:follow(s+'Arm',[0,.16,0],26,i?21:20.3,.38),hip:follow(s+'UpLeg',[0,0,0],24,i?15.4:16,.33),
+  thigh:follow(s+'UpLeg',[0,.18,0],29,i?17.6:17,.33),calf:follow(s+'Leg',[0,.16,0],33,i?23:23.8,.42)
  }));
  // The walk resets each weight array and lock position every frame.
  // Garment packs share the body's arrays. Sage has its own signed pairs.
@@ -115,10 +126,10 @@ export function secondary(nodes,rest){
  }
  const weight=gravity(nodes,rest);
  let active=false;
- return (dt,amount,heavy=0)=>{
+ return (dt,amount,heavy=0,lively=0)=>{
   if(!amount){active=false;return}
   if(!active)dt=Infinity; // reset after idle or a new entrance
-  active=true;
+  active=true;loose=lively;
   head.getWorldQuaternion(inverse).invert();
   for(const {bone,u,lag} of locks){
    const delta=lag(dt).applyQuaternion(inverse);
@@ -128,24 +139,25 @@ export function secondary(nodes,rest){
   }
   const chest=weight.local(trunk(dt),'Spine2'),hips=weight.local(pelvis(dt),'Hips');
   const soft=(key,x,max)=>drive(key,amount*max*Math.tanh(x));
-  soft('Upper torso sway',chest.x*108,.36);
-  soft('Lower torso sway',hips.x*112,.22);
-  soft('Abdomen settle',(chest.y+hips.y-chest.z)*68,.20);
+  const more=k=>1+(k-1)*loose; // room for the wider swing
+  soft('Upper torso sway',chest.x*108,.36*more(1.9));
+  soft('Lower torso sway',hips.x*112,.22*more(2.4));
+  soft('Abdomen settle',(chest.y+hips.y-chest.z)*68,.20*more(3));
   for(const s of sides){
    const at=(name,key)=>weight.local(s[name](dt),key);
    const shoulder=at('shoulder','Spine2'),arm=at('arm',s.side+'Arm'),hip=at('hip','Hips'),thigh=at('thigh',s.side+'UpLeg'),calf=at('calf',s.side+'Leg');
    const apply=(name,x,max)=>soft(name+s.suffix,x,max),out=s.side==='Left'?1:-1; // sideways shapes are mirrored
-   apply('Chest settle',(shoulder.y*.7+chest.y*.3)*115,.39);
-   apply('Upper arm follow',arm.z*76,.23);
-   apply('Upper arm roll',out*arm.x*78,.20);
-   apply('Hip settle',hip.y*130,.16);
-   apply('Hip sway',out*hip.x*125,.20);
-   apply('Thigh follow',thigh.z*120,.14);
-   apply('Thigh roll',out*thigh.x*120,.14);
-   apply('Calf follow',calf.z*128,.10);
-   apply('Calf roll',out*calf.x*128,.10);
+   apply('Chest settle',(shoulder.y*.7+chest.y*.3)*115,.39*more(2.6));
+   apply('Upper arm follow',arm.z*76,.23*more(1.4));
+   apply('Upper arm roll',out*arm.x*78,.20*more(1.4));
+   apply('Hip settle',hip.y*130,.16*more(3.5));
+   apply('Hip sway',out*hip.x*125,.20*more(2.6));
+   apply('Thigh follow',thigh.z*120,.14*more(3.3));
+   apply('Thigh roll',out*thigh.x*120,.14*more(3.3));
+   apply('Calf follow',calf.z*128,.10*more(1.7));
+   apply('Calf roll',out*calf.x*128,.10*more(1.7));
   }
   weight.update(dt,heavy);
-  for(const {name,part,dir,max} of weight.shapes)soft(name,part.pull.dot(dir)*.9,max);
+  for(const {name,part,dir,max} of weight.shapes)soft(name,part.pull.dot(dir)*.9,max*more(.6));
  };
 }

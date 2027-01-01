@@ -180,7 +180,7 @@ export async function loadRig(canvas,progress){
   const sole=(body.floor??0)<1?lowest():Infinity;
   if(Number.isFinite(sole))stand=body.floor?T.MathUtils.lerp(-PRESS-sole,stand,body.floor):-PRESS-sole;
   root.position.y=rooms.ground+stand;root.updateMatrixWorld(true);
-  follow(pose.frameDelta??0,amount,body.floor??0);yieldHair(pose.frameDelta??0,body.hair,amount);
+  follow(pose.frameDelta??0,amount,body.floor??0,body.lively??0);yieldHair(pose.frameDelta??0,body.hair,amount);
   if(amount){update();clothes.update()}
   joints.update();pelvis.update();clothes.settle(pose.frameDelta??0,rooms.ground);
   ['Left','Right'].forEach((side,i)=>{

@@ -5,24 +5,26 @@ import { drape } from './drape.js';
 
 // Cloud Lounge: a cropped tee, sweatpants, and the straps above their waistband. lounge.py makes lounge.bin.
 export const loungeUrl=new URL('./wardrobe/lounge.bin?v=4',import.meta.url).href;
-export const loungeWorn={value:false};
+export const loungeWorn={value:false},armsDown={value:new T.Vector2()}; // left, right
 
 // Skin well inside the loose cloth isn't drawn, so that it can't show through when she sits or kneels.
 export function hideUnder(body){
  const material=body.material,under=`if(loungeWorn&&abs(suitPoint.x)<.24&&suitPoint.y<1.43){
     if(suitPoint.y>.135&&suitPoint.y<1.052||suitPoint.y>1.305&&abs(suitPoint.x)<.15)discard;
-   }`;
+   }
+   // The front of her shoulder folds out through the sleeve when her arms close in front of her. It is only seen, through the sleeve, with the arm up.
+   if(loungeWorn&&(suitPoint.x>0.?armsDown.x:armsDown.y)>.5&&abs(suitPoint.x)>.178&&abs(suitPoint.x)<.265&&suitPoint.y>1.345&&suitPoint.y<1.52)discard;`;
  // Nor does it cast a shadow: that darkened the cloth wherever it touches her, as in her lap.
  const depth=body.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
  depth.onBeforeCompile=shader=>{
-  shader.uniforms.loungeWorn=loungeWorn;
+  shader.uniforms.loungeWorn=loungeWorn;shader.uniforms.armsDown=armsDown;
   shader.vertexShader='attribute vec3 suitRest; varying vec3 suitPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsuitPoint=suitRest;');
-  shader.fragmentShader='uniform bool loungeWorn; varying vec3 suitPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',under+'\n#include <map_fragment>');
+  shader.fragmentShader='uniform bool loungeWorn; uniform vec2 armsDown; varying vec3 suitPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',under+'\n#include <map_fragment>');
  };
  const prior=material.onBeforeCompile;
  material.onBeforeCompile=(shader,renderer)=>{
-  prior.call(material,shader,renderer);shader.uniforms.loungeWorn=loungeWorn;
-  shader.fragmentShader='uniform bool loungeWorn;\n'+shader.fragmentShader.replace('#include <map_fragment>',under+'\n#include <map_fragment>');
+  prior.call(material,shader,renderer);shader.uniforms.loungeWorn=loungeWorn;shader.uniforms.armsDown=armsDown;
+  shader.fragmentShader='uniform bool loungeWorn; uniform vec2 armsDown;\n'+shader.fragmentShader.replace('#include <map_fragment>',under+'\n#include <map_fragment>');
  };
 }
 // Cloth seen up close, as heights: fine knitted rows for the tee, soft fleece for the pants.
@@ -91,5 +93,10 @@ export async function lounge(body,bind){
    p.needsUpdate=true;
   });
  }
- return {parts,update:()=>{for(const run of updates)run()},settle:(dt,ground)=>{for(const c of cloths)c(dt,ground)}};
+ const bone=key=>body.skeleton.bones.find(b=>b.name==='mixamorig'+key),spine=bone('Spine2'),arms=['Left','Right'].map(s=>bone(s+'Arm')),up=new T.Vector3(),along=new T.Vector3();
+ const lowered=()=>{
+  up.setFromMatrixColumn(spine.matrixWorld,1).normalize();
+  arms.forEach((b,i)=>armsDown.value.setComponent(i,along.setFromMatrixColumn(b.matrixWorld,1).normalize().dot(up)<-.5?1:0));
+ };
+ return {parts,update:()=>{for(const run of updates)run()},settle:(dt,ground)=>{lowered();for(const c of cloths)c(dt,ground)}};
 }
