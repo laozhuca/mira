@@ -1,4 +1,5 @@
 import { ivory,weaveUrl } from './ivory.js';
+import { hideUnder,lounge,loungeUrl,loungeWorn } from './lounge.js';
 import { fitWardrobe } from './wardrobe-fit.js';
 import { gingham } from './gingham.js';
 import * as T from 'three';
@@ -9,12 +10,13 @@ import { load as stored } from './store.js';
 const PACKS=['amber','vamp','riviera','cocoa'],CLOTHS=['sand','swim'];
 export const packUrl=key=>new URL('./wardrobe/'+key+'.bin?v=1',import.meta.url).href;
 const clothUrl=id=>new URL('./wardrobe/'+id+'.jpg?v=1',import.meta.url).href;
-export const garmentFiles=()=>[...PACKS.map(packUrl),...CLOTHS.map(clothUrl),weaveUrl];
+export const garmentFiles=()=>[...PACKS.map(packUrl),...CLOTHS.map(clothUrl),weaveUrl,loungeUrl];
 
 export function wardrobe(root,nodes,load,fit,drop){
  const body=nodes.Midnight,lining=body.material.map;
  const ivoryWorn={value:false,gingham:{value:false},texture:{value:null}};
  const tailor=fitWardrobe(body,ivoryWorn);
+ hideUnder(body.material);
  const bind=body.geometry.attributes.position.array.slice();
  const sage={parts:root.children.filter(o=>o.name.startsWith('Wear_Sage_')),map:lining,update(){}};
  tailor(sage.parts);
@@ -30,6 +32,7 @@ export function wardrobe(root,nodes,load,fit,drop){
   return textures.get(id);
  }
  async function prepare(key){
+  if(key==='lounge'){const [look,map]=await Promise.all([lounge(body,bind),fabric('sand')]);return {...look,map}}
   if(key==='ivory')return ivory(body,bind,await fabric('sand'));
   const [{file,update},map]=await Promise.all([load(key==='gingham'?'cocoa':key),fabric(['vamp','amber'].includes(key)?'sand':'swim')]);
   const parts=file.scene.children.filter(o=>o.isSkinnedMesh&&(key!=="gingham"||!/(Crochet|Ties)$/.test(o.name)));
@@ -64,7 +67,7 @@ export function wardrobe(root,nodes,load,fit,drop){
   if(current!==sage)for(const o of sage.parts){o.geometry.dispose();for(const t of Object.values(o.material))if(t?.isTexture&&t!==lining)t.dispose()}
  }
  async function wear(key){
-  if(!['sage','amber','cocoa','riviera','vamp','gingham','ivory'].includes(key))throw Error('Unknown look');
+  if(!['sage','amber','cocoa','riviera','vamp','gingham','ivory','lounge'].includes(key))throw Error('Unknown look');
   const id=++request;
   if(!looks.has(key))looks.set(key,prepare(key).catch(e=>{looks.delete(key);throw e}));
   const next=await looks.get(key);
@@ -72,7 +75,7 @@ export function wardrobe(root,nodes,load,fit,drop){
   // Swap complete sets in one frame, including the matching opaque lining.
   for(const o of current.parts)o.visible=false;
   for(const o of next.parts){if(o.parent!==root)root.add(o);o.visible=true}
-  ivoryWorn.value=key==='ivory';
+  ivoryWorn.value=key==='ivory';loungeWorn.value=key==='lounge';
   ivoryWorn.gingham.value=key==='gingham';
   ivoryWorn.texture.value=next.weave??null;
   body.material.map=next.map;
