@@ -1,7 +1,9 @@
-"""Fits the captured dance (DIR/cap.glb, from SAM 3D Body on Comfy Cloud) to Mira: python3 src/dance.py DIR, writes dance.bin.
+"""Fits a captured dance (DIR/cap.glb, from SAM 3D Body on Comfy Cloud) to Mira: python3 src/dance.py DIR, writes dance.bin.
+With DIR/hips.json (how far to the side her hips are in the video, in metres) the video shows her only down to the thighs:
+then the legs are made up here (see "The legs are made up"), and the result is sway.bin.
 DIR/body.json is the dump that yoga.py describes; the first part, up to the turns of every bone, is the same as there."""
-import sys
-DIR=sys.argv[1];FRAMES,FPS=394,30
+import sys,os
+DIR=sys.argv[1];MADE=os.path.exists(DIR+'/hips.json');FRAMES,FPS=232 if MADE else 394,30
 import json,struct,numpy as np
 from scipy.spatial.transform import Rotation as R
 def load(f):
@@ -81,18 +83,21 @@ for s,(ul,ll,ft,toe,cl,ua,fa,ha,fing) in dict(Left=(2,3,6,8,74,75,76,78,dict(Pin
             put(s+'Hand'+n_+str(q),b0+q-1,aim(H.apply(m),c)*H)
 
 # The camera looked down on the studio a little: turn the capture until the floor under her feet is level.
-foot_=dict(Left=CP(7),Right=CP(23))
-c_=np.concatenate([foot_[s] for s in foot_]);low=np.ones(len(c_),bool)
-for _ in range(8):
-    k=np.polyfit(c_[low,2],c_[low,1],1);low=c_[:,1]-np.polyval(k,c_[:,2])<.012
-TILT=R.from_rotvec([np.arctan(k[0]),0,0]);print('floor slope',np.rad2deg(np.arctan(k[0])).round(1),'deg, feet on it',low.mean().round(2))
+if MADE: # no floor to be seen: she stands as upright as Mira does
+    v=(CP(110)-CP(1)).mean(0);r_=MP['Neck']-MP['Hips'];TILT=R.from_rotvec([np.arctan2(v[1],v[2])-np.arctan2(r_[1],r_[2])+np.deg2rad(1.5),0,0]);print('camera tilt',np.rad2deg(TILT.as_rotvec()[0]).round(1))
+else:
+    foot_=dict(Left=CP(7),Right=CP(23))
+    c_=np.concatenate([foot_[s] for s in foot_]);low=np.ones(len(c_),bool)
+    for _ in range(8):
+        k=np.polyfit(c_[low,2],c_[low,1],1);low=c_[:,1]-np.polyval(k,c_[:,2])<.012
+    TILT=R.from_rotvec([np.arctan(k[0]),0,0]);print('floor slope',np.rad2deg(np.arctan(k[0])).round(1),'deg, feet on it',low.mean().round(2))
 W={k:TILT*D[k][0]*D[k][1]*MQ[k] for k in names}
 def cont(q):
     v=q.as_quat();return v*np.r_[1,np.cumprod(np.sign((v[1:]*v[:-1]).sum(1)))][:,None]
 def smooth(q,s): return R.from_quat(gf(cont(q),s,axis=0,mode='nearest'))
 W={k:smooth(W[k],.9 if 'Hand' not in k else 1.5) for k in names}
 # the arms fly down fastest here, blurred in the video: a little more smoothing
-fast=np.exp(-((np.arange(F)-78)/7.)**2)
+fast=np.exp(-((np.arange(F)-78)/7.)**2)*(not MADE)
 for k in names:
     if k[4:] in('Arm','ForeArm','Hand') or k[5:] in('Arm','ForeArm','Hand'): W[k]=W[k]*R.from_rotvec((W[k].inv()*smooth(W[k],2)).as_rotvec()*fast[:,None])
 E=lambda x:(lambda x:x*x*x*(x*(6*x-15)+10))(np.clip(x,0,1))
@@ -114,41 +119,6 @@ sides=('Left','Right')
 q0={k:R.from_quat(rest[3+i*4:7+i*4]/32767) for i,k in enumerate(names)};h0=rest[:3]/20000
 W0={'Hips':q0['Hips']};p0={'Hips':h0}
 for k in order[1:]: W0[k]=W0[par[k]]*q0[k];p0[k]=p0[par[k]]+W0[par[k]].apply(off[k])
-# When is a foot down? Seen from the camera it then hardly moves. (How far away she is, the capture knows less well.)
-cap={s:TILT.apply(foot_[s]) for s in sides};down={}
-for s in sides:
-    v=np.linalg.norm(np.gradient(gf(cap[s][:,:2],1.2,axis=0),axis=0),axis=1)*FPS;up=cap[s][:,1]-np.percentile(cap[s][:,1],15)
-    d=(v<.28)&(up<.05);r=np.flatnonzero(np.diff(np.r_[0,d,0]));a=r.reshape(-1,2).tolist();j_=[]
-    for x in a:
-        if j_ and x[0]-j_[-1][1]<3: j_[-1][1]=x[1]
-        else: j_.append(x)
-    down[s]=[x for x in j_ if x[1]-x[0]>=5];print(s,'down',down[s])
-t=np.arange(F)
-win=lambda spans,r:np.max([np.zeros(F)]+[E((t-a+r)/r)*E((b-1+r-t)/r) for a,b in spans],0)
-on={s:win(down[s],4) for s in sides}
-# She danced in heels; Mira is barefoot. Turn each foot by what it takes to lie flat when it stands.
-flat={s:R.from_matrix(np.eye(3)) for s in sides}
-for s in sides:
-    T=W[s+'Foot']*W0[s+'Foot'].inv();f=T.apply([0,0,1.]);up=T.apply([0,1.,0]);w=on[s]>.9
-    pitch=np.median(np.arctan2(-f[w,1],np.hypot(f[w,0],f[w,2])));roll=np.median(np.arcsin(T.apply([1.,0,0])[w,1]))
-    print(s,'heel',np.rad2deg(pitch).round(1),'roll',np.rad2deg(roll).round(1))
-    fix=R.from_euler('xz',[-pitch,-roll]);flatT=T*fix
-    # fully flat while it carries her, except for a heel that is clearly raised
-    f2=flatT.apply([0,0,1.]);yaw=gf(np.unwrap(np.arctan2(f2[:,0],f2[:,2])),3);Y=R.from_rotvec(np.c_[0*yaw,yaw,0*yaw])
-    lift_=np.arcsin(np.clip(-f2[:,1],-1,1));keep_=E((np.abs(lift_)-np.deg2rad(8))/np.deg2rad(14))
-    G=mixR(flatT,Y,on[s]*(1-keep_));W[s+'Foot']=G*tile(W0[s+'Foot'],F)
-    toe=mixR(G,Y,on[s]*keep_);W[s+'ToeBase']=smooth(toe,1)*tile(W0[s+'ToeBase'],F)
-# Where she is: the standing feet stay where they are, and the capture only says roughly where that is.
-import scipy.sparse as sp
-from scipy.sparse.linalg import spsolve
-zero=np.zeros((F,3));p=fk(W,zero);size=np.linalg.norm(off['LeftLeg'])+np.linalg.norm(off['LeftFoot']);size/=np.linalg.norm(CP(3)[0]-CP(2)[0])+np.linalg.norm(CP(4)[0]-CP(3)[0]);print('size',size.round(3))
-root=TILT.apply(CP(1))*size;hip=np.zeros((F,3));Df=sp.diags([-1.,1.],[0,1],shape=(F-1,F),dtype=float);D2=sp.diags([1.,-2.,1.],[0,1,2],shape=(F-2,F),dtype=float)
-for c,pull in((0,.03),(2,.004)):
-    A=[pull*sp.eye(F),1.2*D2];b=[pull*root[:,c],np.zeros(F-2)]
-    for s in sides:
-        w=sp.diags(6*on[s][1:]*on[s][:-1]);A.append(w@Df);b.append(-(w@Df)@p[s+'ToeBase'][:,c])
-    A=sp.vstack(A).tocsr();hip[:,c]=spsolve((A.T@A).tocsc(),A.T@np.concatenate(b))
-hip[:,0]-=.5*(hip[:,0].min()+hip[:,0].max());hip[:,2]+=h0[2]-hip[:,2].mean()
 # soles, to find what touches the floor
 m=body['Feet'];bm=np.array(m['bind']).reshape(4,4).T;v_=np.array(m['pos']).reshape(-1,3)@bm[:3,:3].T+bm[:3,3]
 si,sw=np.array(m['si'],int).reshape(-1,4),np.array(m['sw']).reshape(-1,4)
@@ -161,21 +131,96 @@ def sole(s,X,p):
         o+=((X[k]*MQ[k].inv()).as_matrix()[:,1]@(v_[pick]-MP[k]).T+p[k][:,1:2])*w;tw+=w
     return (o/tw).min(1)
 floor=min(sole(s,{k:tile(W0[k],1) for k in names},{k:p0[k][None] for k in names})[0] for s in sides)
-p=fk(W,hip);low={s:sole(s,W,p)-floor for s in sides}
-w=np.stack([on[s]+1e-4*np.exp(-low[s]*40+40*min(low[s].min(),0)) for s in sides]);l=np.stack([low[s] for s in sides])
-# of two standing feet the lower one carries her
-hip[:,1]-=gf((w*np.exp(-l*60)*l).sum(0)/(w*np.exp(-l*60)).sum(0),2.2)
-p=fk(W,hip);tg={}
-for s in sides:
-    toe=p[s+'ToeBase'];g=np.zeros((F,3));tot=np.zeros(F)
-    for a,b in down[s]:
-        k=win([(a,b)],4)+1e-12;g+=k[:,None]*toe[a:b].mean(0);tot+=k
-    g=g/np.maximum(tot,1e-9)[:,None];o=on[s][:,None];move=(g-toe)*o;move[:,1]=0
-    lo=sole(s,W,p)-floor;move[:,1]=-lo*on[s]+np.maximum(0,-lo)*(1-on[s]);move[:,1]=gf(move[:,1],.8)
-    tg[s]=p[s+'Foot']+move;print(s,'moved by at most',np.abs(move).max(0).round(3))
-W1=dict(W);p=fk(W1,hip)
-for s in sides: print(s,'leg short by',ik(s+'UpLeg',s+'Leg',s+'Foot',tg[s],W1,p).round(3))
+if MADE:
+    # The legs are made up: her hips swing over one foot, whose leg carries her, and that side of the pelvis rises; the other knee
+    # softens inwards with the heel off the floor, and that light foot takes a small step now and then.
+    side=np.array(json.load(open(DIR+'/hips.json')))*1.35;t=np.arange(F);n_=np.clip(side/.08,-1.2,1.2) # + = her left
+    up_=W['Hips']*MQ['Hips'].inv();f=up_.apply([0,0,1.]);yaw=gf(np.arctan2(f[:,0],f[:,2]),2);yaw=yaw-yaw.mean()+np.clip(yaw.mean(),-.15,.15)
+    W['Hips']=R.from_rotvec(np.c_[0*t,0*t,np.deg2rad(10)*gf(n_,1.5)])*W['Hips']
+    mid0=(p0['LeftToeBase']+p0['RightToeBase'])/2
+    # (foot, first frame, last frame, to the side, forward), from the middle between her feet
+    FEET=dict(Left=(.105,.02),Right=(-.105,-.02))
+    STEPS=[('Right',43,58,-.05,.085),('Left',68,84,.15,.05),('Right',97,113,-.13,-.04),('Left',134,150,.06,.07),('Left',158,172,.13,-.02),('Right',180,195,-.05,.08),('Left',213,228,.11,.03)]
+    ball={};air={};spans={s:[] for s in sides}
+    for s in sides:
+        at=np.tile(np.r_[FEET[s],0],(F,1))[:,[0,2,1]].astype(float);air[s]=np.zeros(F);z0=0
+        for s_,a,b,x,z in STEPS:
+            if s_!=s: continue
+            y=np.clip((t-a)/(b-a),0,1);e=E(y)[:,None];at=at*(1-e)+np.array([x,0,z])*e;air[s]+=np.sin(np.pi*y)**2*(y<1);spans[s].append([z0,a]);z0=b
+        spans[s].append([z0,F]);ball[s]=at+[mid0[0],p0[s+'ToeBase'][1],mid0[2]];ball[s][:,1]+=.035*air[s]
+    down=spans;on={s:1-np.clip(air[s]*3,0,1) for s in sides}
+    back=TILT.apply(CP(1))[:,2];back=gf(back-back.mean(),3)*.45
+    hip=np.c_[mid0[0]+side,h0[1]-.022-.026*(1-np.abs(np.clip(n_,-1,1)))**1.5,h0[2]+back];hip[:,1]=gf(hip[:,1],2.5)
+    need=np.zeros(F);tg={};pole={}
+    for s in sides:
+        o_=1 if s=='Left' else -1;free=gf(np.clip(-o_*n_*.95+.12,0,1),2.5);free=np.maximum(free,.8*air[s])
+        Y=R.from_rotvec(np.c_[0*t,.25*gf(yaw,8)-o_*.10*free,0*t]);tip_=R.from_rotvec(np.c_[np.deg2rad(36)*free,0*t,0*t])
+        W[s+'Foot']=Y*tip_*tile(W0[s+'Foot'],F);W[s+'ToeBase']=Y*R.from_rotvec(np.c_[np.deg2rad(12)*air[s],0*t,0*t])*tile(W0[s+'ToeBase'],F)
+        tg[s]=ball[s]-W[s+'Foot'].apply(off[s+'ToeBase'])
+        B_=R.from_rotvec(np.c_[0*t,.6*yaw,0*t]);pole[s]=u(B_.apply([0,0,1.])+np.c_[-o_*(.12*np.ones(F)+.62*free)+o_*.22,0*t,0*t])
+        for k in(s+'UpLeg',s+'Leg'): W[k]=B_*tile(W0[k],F)
+    M_=np.linalg.norm(off['LeftLeg'])+np.linalg.norm(off['LeftFoot'])
+    for _ in range(4):
+        p=fk(W,hip);need=np.max([np.linalg.norm(tg[s]-p[s+'UpLeg'],axis=1)-.988*M_ for s in sides],0);hip[:,1]-=gf(np.maximum(0,need),2)*1.3
+    W1=dict(W);p=fk(W1,hip)
+    for s in sides: # point the knees before bending the legs
+        a_=p[s+'UpLeg'];ax=u(tg[s]-a_);q_=u(pole[s]-ax*(pole[s]*ax).sum(1,keepdims=True));G=aim(p[s+'Leg']-a_,ax+.35*q_)
+        W1[s+'UpLeg']=G*W1[s+'UpLeg'];W1[s+'Leg']=aim(W1[s+'Leg'].apply(off[s+'Foot']),ax-.35*q_)*W1[s+'Leg']
+    p=fk(W1,hip)
+    for s in sides: print(s,'leg short by',ik(s+'UpLeg',s+'Leg',s+'Foot',tg[s],W1,p).round(3))
+else:
+    # When is a foot down? Seen from the camera it then hardly moves. (How far away she is, the capture knows less well.)
+    cap={s:TILT.apply(foot_[s]) for s in sides};down={}
+    for s in sides:
+        v=np.linalg.norm(np.gradient(gf(cap[s][:,:2],1.2,axis=0),axis=0),axis=1)*FPS;up=cap[s][:,1]-np.percentile(cap[s][:,1],15)
+        d=(v<.28)&(up<.05);r=np.flatnonzero(np.diff(np.r_[0,d,0]));a=r.reshape(-1,2).tolist();j_=[]
+        for x in a:
+            if j_ and x[0]-j_[-1][1]<3: j_[-1][1]=x[1]
+            else: j_.append(x)
+        down[s]=[x for x in j_ if x[1]-x[0]>=5];print(s,'down',down[s])
+    t=np.arange(F)
+    win=lambda spans,r:np.max([np.zeros(F)]+[E((t-a+r)/r)*E((b-1+r-t)/r) for a,b in spans],0)
+    on={s:win(down[s],4) for s in sides}
+    # She danced in heels; Mira is barefoot. Turn each foot by what it takes to lie flat when it stands.
+    flat={s:R.from_matrix(np.eye(3)) for s in sides}
+    for s in sides:
+        T=W[s+'Foot']*W0[s+'Foot'].inv();f=T.apply([0,0,1.]);up=T.apply([0,1.,0]);w=on[s]>.9
+        pitch=np.median(np.arctan2(-f[w,1],np.hypot(f[w,0],f[w,2])));roll=np.median(np.arcsin(T.apply([1.,0,0])[w,1]))
+        print(s,'heel',np.rad2deg(pitch).round(1),'roll',np.rad2deg(roll).round(1))
+        fix=R.from_euler('xz',[-pitch,-roll]);flatT=T*fix
+        # fully flat while it carries her, except for a heel that is clearly raised
+        f2=flatT.apply([0,0,1.]);yaw=gf(np.unwrap(np.arctan2(f2[:,0],f2[:,2])),3);Y=R.from_rotvec(np.c_[0*yaw,yaw,0*yaw])
+        lift_=np.arcsin(np.clip(-f2[:,1],-1,1));keep_=E((np.abs(lift_)-np.deg2rad(8))/np.deg2rad(14))
+        G=mixR(flatT,Y,on[s]*(1-keep_));W[s+'Foot']=G*tile(W0[s+'Foot'],F)
+        toe=mixR(G,Y,on[s]*keep_);W[s+'ToeBase']=smooth(toe,1)*tile(W0[s+'ToeBase'],F)
+    # Where she is: the standing feet stay where they are, and the capture only says roughly where that is.
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import spsolve
+    zero=np.zeros((F,3));p=fk(W,zero);size=np.linalg.norm(off['LeftLeg'])+np.linalg.norm(off['LeftFoot']);size/=np.linalg.norm(CP(3)[0]-CP(2)[0])+np.linalg.norm(CP(4)[0]-CP(3)[0]);print('size',size.round(3))
+    root=TILT.apply(CP(1))*size;hip=np.zeros((F,3));Df=sp.diags([-1.,1.],[0,1],shape=(F-1,F),dtype=float);D2=sp.diags([1.,-2.,1.],[0,1,2],shape=(F-2,F),dtype=float)
+    for c,pull in((0,.03),(2,.004)):
+        A=[pull*sp.eye(F),1.2*D2];b=[pull*root[:,c],np.zeros(F-2)]
+        for s in sides:
+            w=sp.diags(6*on[s][1:]*on[s][:-1]);A.append(w@Df);b.append(-(w@Df)@p[s+'ToeBase'][:,c])
+        A=sp.vstack(A).tocsr();hip[:,c]=spsolve((A.T@A).tocsc(),A.T@np.concatenate(b))
+    hip[:,0]-=.5*(hip[:,0].min()+hip[:,0].max());hip[:,2]+=h0[2]-hip[:,2].mean()
+    p=fk(W,hip);low={s:sole(s,W,p)-floor for s in sides}
+    w=np.stack([on[s]+1e-4*np.exp(-low[s]*40+40*min(low[s].min(),0)) for s in sides]);l=np.stack([low[s] for s in sides])
+    # of two standing feet the lower one carries her
+    hip[:,1]-=gf((w*np.exp(-l*60)*l).sum(0)/(w*np.exp(-l*60)).sum(0),2.2)
+    p=fk(W,hip);tg={}
+    for s in sides:
+        toe=p[s+'ToeBase'];g=np.zeros((F,3));tot=np.zeros(F)
+        for a,b in down[s]:
+            k=win([(a,b)],4)+1e-12;g+=k[:,None]*toe[a:b].mean(0);tot+=k
+        g=g/np.maximum(tot,1e-9)[:,None];o=on[s][:,None];move=(g-toe)*o;move[:,1]=0
+        lo=sole(s,W,p)-floor;move[:,1]=-lo*on[s]+np.maximum(0,-lo)*(1-on[s]);move[:,1]=gf(move[:,1],.8)
+        tg[s]=p[s+'Foot']+move;print(s,'moved by at most',np.abs(move).max(0).round(3))
+    W1=dict(W);p=fk(W1,hip)
+    for s in sides: print(s,'leg short by',ik(s+'UpLeg',s+'Leg',s+'Foot',tg[s],W1,p).round(3))
 
+if MADE: # the dancer's hand is in her long hair; beside Mira's face it needs more room
+    p=fk(W1,hip);ik('RightArm','RightForeArm','RightHand',p['RightHand']+(1-E((t-38)/16))[:,None]*[-.085,-.035,.015],W1,p)
 # In from her usual stance, and back to it: first one foot steps, then the other, and her arms swing along.
 IN,OUT=34,44
 def bridge(n,A,B,ha,hb,fa,fb,steps,arc=.045):
@@ -187,6 +232,17 @@ def bridge(n,A,B,ha,hb,fa,fb,steps,arc=.045):
         for k in(s+'Foot',s+'ToeBase'): X[k]=mixR(tile(A[k],n),tile(B[k],n),z[:,0])
     p=fk(X,h)
     for s in steps: ik(s+'UpLeg',s+'Leg',s+'Foot',T[s],X,p)
+    if MADE: # the hand goes up to her face, and down again, around her and not through her
+        for k in order: # wrists and fingers turn with the forearm
+            if 'Hand' in k: a=par[k];X[k]=X[a]*mixR(tile(A[a].inv()*A[k],n),tile(B[a].inv()*B[k],n),e)
+        p=fk(X,h);v=np.sin(np.pi*x)[:,None];tgt=p['RightHand']+v**2*[-.10,0,.15] # elbow down and out
+        a_=p['RightArm'];ax=u(tgt-a_);q_=u(p['RightForeArm']-a_-ax*((p['RightForeArm']-a_)*ax).sum(1,keepdims=True));d_=np.array([-.75,-.6,-.25]);d_=u(d_-ax*(ax@d_)[:,None])
+        m=np.minimum(1,1.6*v);q_=u(q_*(1-m)+d_*m);L=np.linalg.norm(tgt-a_,axis=1,keepdims=True);A1,C1=np.linalg.norm(off['RightForeArm']),np.linalg.norm(off['RightHand']);L=np.minimum(L,(A1+C1)*.995)
+        al=(A1*A1-C1*C1+L*L)/(2*L);kn=a_+ax*al+q_*np.sqrt(np.maximum(0,A1*A1-al*al))
+        loc={k:X[par[k]].inv()*X[k] for k in names if k.startswith('RightHand')}
+        X['RightArm']=aim(p['RightForeArm']-a_,kn-a_)*X['RightArm'];X['RightForeArm']=aim(p['RightHand']-p['RightForeArm'],a_+ax*L-kn)*X['RightForeArm']
+        for k in order:
+            if k in loc: X[k]=X[par[k]]*loc[k]
     return X,h
 a0={k:W1[k][0] for k in names};a1={k:W1[k][-1] for k in names};pp=fk(W1,hip);f0={s:p0[s+'Foot'] for s in sides}
 other={'Left':'Right','Right':'Left'};first=max(sides,key=lambda s:on[s][:4].sum());last=min(sides,key=lambda s:np.linalg.norm(pp[s+'Foot'][-1]-f0[s]))
@@ -236,7 +292,7 @@ q[1:]*=np.cumprod(np.sign((q[1:]*q[:-1]).sum(-1,keepdims=True)),0)
 step=np.rad2deg(2*np.arccos(np.clip(np.abs((q[1:]*q[:-1]).sum(-1)),0,1)));i=np.unravel_index(step.argmax(),step.shape);print('fastest joint',step.max().round(1),'deg/frame',names[i[1]],'at',i[0])
 row=np.c_[hf*20000,q.reshape(N,-1)*32767].round();assert np.abs(row).max()<32768;row=row.astype('<i2');row[0]=rest
 e2=np.sign((row[-1,3:].reshape(-1,4).astype(float)*rest[3:].reshape(-1,4)).sum(1));r_=rest.copy();r_[3:]=(rest[3:].reshape(-1,4)*e2[:,None]).ravel();row[-1]=r_
-out=gzip.compress(np.diff(row,axis=0,prepend=0).astype('<i2').T.tobytes(),9,mtime=0);open('dance.bin','wb').write(out);print('frames',N,'bytes',len(out),'hip x',hf[:,0].min().round(2),hf[:,0].max().round(2),'z',hf[:,2].min().round(2),hf[:,2].max().round(2))
+out=gzip.compress(np.diff(row,axis=0,prepend=0).astype('<i2').T.tobytes(),9,mtime=0);open('sway.bin' if MADE else 'dance.bin','wb').write(out);print('frames',N,'bytes',len(out),'hip x',hf[:,0].min().round(2),hf[:,0].max().round(2),'z',hf[:,2].min().round(2),hf[:,2].max().round(2))
 # how evenly everything moves
 for k in('LeftHand','RightHand','Hips','Head'):
     a=np.linalg.norm(np.diff(p[k],3,axis=0),axis=1)*1000;print(k,'jerk mm/frame^3: usual',np.median(a).round(1),'most',a.max().round(1),'at',int(a.argmax()))

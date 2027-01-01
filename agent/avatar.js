@@ -12,12 +12,12 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=74';
+import { loadRig } from './rig.js?v=76';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
 const FULL = { target: 1.0, height: 2.4 }, CLOSE = { target: 1.6, height: 0.8 }, FACE = { target: 1.74, height: 0.5 };
-const ENTRANCE = 'Elegant', YOGA = 'Yoga', DANCE = 'Dance', FADE = 0.6;
+const ENTRANCE = 'Elegant', YOGA = 'Yoga', DANCE = 'Dance', SWAY = 'Sway', FADE = 0.6;
 // Her yoga: when she sits with her eyes closed, in seconds from its start.
 const MEDITATE = [18.2, 23.3];
 const ease = (x) => x * x * (3 - 2 * x);
@@ -123,7 +123,7 @@ export class Avatar {
     this.changed = t;
   }
 
-  // Her yoga sequence (yoga.bin) or her dance (dance.bin), seen in full. She can talk meanwhile, without
+  // Her yoga sequence (yoga.bin) or one of her dances (dance.bin, sway.bin), seen in full. She can talk meanwhile, without
   // leaving it. Resolves when she has finished, or stopped.
   async perform(clip) {
     await this.rig.learn[clip]();
@@ -140,7 +140,8 @@ export class Avatar {
   }
   get inYoga() { return this.act?.clip === YOGA; }
   get inDance() { return this.act?.clip === DANCE; }
-  get inShow() { return this.inYoga || this.inDance; }
+  get inSway() { return this.act?.clip === SWAY; }
+  get inShow() { return this.inYoga || this.inDance || this.inSway; }
   stopShow() { if (this.inShow) this.play(null, (performance.now() - this.start) / 1000); }
 
   // The opening shot: once around her, dipping low and then rising, while closing in.
@@ -364,7 +365,7 @@ export class Avatar {
       goal['Blink L'] = goal['Blink R'] = shut * (talking ? 0.4 : 1);
     }
     // She enjoys dancing.
-    if (this.inDance && !ex) goal['Pose Smile'] = Math.max(goal['Pose Smile'] || 0, talking ? 0.15 : 0.45);
+    if ((this.inDance || this.inSway) && !ex) goal['Pose Smile'] = Math.max(goal['Pose Smile'] || 0, talking ? 0.15 : 0.45);
     // Ease toward the goal (fast for speech, slower for expressions).
     const pose = {};
     for (const n of this.names) {

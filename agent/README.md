@@ -49,3 +49,5 @@ The yoga button plays `yoga.bin`: palms together, tree, warrior two, cross-legge
 ## Dance
 
 The dance button plays `dance.bin` (13 seconds at 30 frames a second, plus a step in and out of her usual stance). The motion was captured with SAM 3D Body on Comfy Cloud from a studio video of a dancer and fitted to her skeleton by `src/dance.py`: the camera's tilt is taken out, standing feet stay in place and lie flat although the dancer wore heels, and hands that would sink into her hips are moved out. It is stored and played the same way as the yoga, and there is no music with it. While she dances her soft parts hang on looser springs (`lively` in `src/motion.js`, `src/secondary.js`): they trail behind, swing past and settle.
+
+The second dance, `sway.bin` (under 8 seconds, plus the way in and out), comes from a video that shows its dancer only down to the thighs. Her arms, torso and head are captured the same way, how far her hips swing is measured from the outline of her dress, and `src/dance.py` makes up the legs: the standing leg, the softened knee with its heel raised, and small steps when the weight shifts.
