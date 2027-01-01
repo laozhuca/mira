@@ -76,8 +76,8 @@ export function edges(g){
 }
 export function shadeKnit(shader){
  const marker='objectNormal=normalize(objectNormal+hemNormal);';
- shader.vertexShader='attribute vec4 knitNormal;\nuniform bool ivoryWorn;\n'+
-  shader.vertexShader.replace(marker,marker+'\nif(ivoryWorn) objectNormal=normalize(mix(objectNormal,knitNormal.xyz,knitNormal.w));');
+ shader.vertexShader='attribute vec4 knitNormal;\nuniform bool ivoryWorn,ginghamWorn;\n'+
+  shader.vertexShader.replace(marker,marker+'\nif(ivoryWorn || (ginghamWorn && position.y<1.1)) objectNormal=normalize(mix(objectNormal,knitNormal.xyz,knitNormal.w));');
 }
 export async function ivory(body,bind,map){
  const url=URL.createObjectURL(await (await stored(weaveUrl)).blob());

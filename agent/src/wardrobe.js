@@ -13,7 +13,7 @@ export const garmentFiles=()=>[...PACKS.map(packUrl),...CLOTHS.map(clothUrl),wea
 
 export function wardrobe(root,nodes,load,fit,drop){
  const body=nodes.Midnight,lining=body.material.map;
- const ivoryWorn={value:false,texture:{value:null}};
+ const ivoryWorn={value:false,gingham:{value:false},texture:{value:null}};
  const tailor=fitWardrobe(body,ivoryWorn);
  const bind=body.geometry.attributes.position.array.slice();
  const sage={parts:root.children.filter(o=>o.name.startsWith('Wear_Sage_')),map:lining,update(){}};
@@ -42,9 +42,9 @@ export function wardrobe(root,nodes,load,fit,drop){
    const swing=/^Wear_Cocoa_(Gold|Pearls|Ties)$/.test(o.name);
    o.morphTargetInfluences=(swing?nodes.Wear_Sage_Tier1:body).morphTargetInfluences;
   }
-  const ties=key==='gingham'?gingham(parts,body,fit):null;
+  const ties=key==='gingham'?gingham(parts,body):null;
   tailor(parts);
-  return {parts,map,update:ties?()=>{update();ties()}:update};
+  return {parts,map,weave:ties?parts[0].material.map:null,update:ties?()=>{update();ties()}:update};
  }
  // Only what she wears stays in memory (and her first dress, which comes with her model): a headset can't hold it all.
  function putAway(worn){
@@ -73,6 +73,7 @@ export function wardrobe(root,nodes,load,fit,drop){
   for(const o of current.parts)o.visible=false;
   for(const o of next.parts){if(o.parent!==root)root.add(o);o.visible=true}
   ivoryWorn.value=key==='ivory';
+  ivoryWorn.gingham.value=key==='gingham';
   ivoryWorn.texture.value=next.weave??null;
   body.material.map=next.map;
   current=next;

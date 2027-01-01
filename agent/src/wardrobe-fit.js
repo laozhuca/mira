@@ -186,9 +186,10 @@ export function fitWardrobe(body,ivoryWorn){
   shadeKnit(shader);
   // Bind-space coordinates keep the textile fixed through every pose.
   shader.uniforms.ivoryWorn=ivoryWorn;
+  shader.uniforms.ginghamWorn=ivoryWorn.gingham;
   shader.uniforms.ivoryKnit=ivoryWorn.texture;
-  shader.vertexShader='attribute vec3 suitRest; varying vec3 suitPoint; attribute float suitEdge; attribute vec3 seat; varying float evenEdge;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nevenEdge=suitEdge;suitPoint=suitRest+(suitRest.y>1.4?hemOffset:vec3(0.));if(ivoryWorn){transformed+=seat;suitPoint+=seat;}');
-  shader.fragmentShader='uniform bool ivoryWorn; uniform sampler2D ivoryKnit; varying vec3 suitPoint; varying float evenEdge;\n'+shader.fragmentShader;
+  shader.vertexShader='attribute vec3 suitRest; varying vec3 suitPoint; attribute float suitEdge; attribute vec3 seat; varying float evenEdge;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nevenEdge=suitEdge;suitPoint=suitRest+(suitRest.y>1.4?hemOffset:vec3(0.));if(ivoryWorn||ginghamWorn){transformed+=seat;suitPoint+=seat;}');
+  shader.fragmentShader='uniform bool ginghamWorn; uniform bool ivoryWorn; uniform sampler2D ivoryKnit; varying vec3 suitPoint; varying float evenEdge;\n'+shader.fragmentShader;
   shader.vertexShader='attribute vec4 liningTint; varying vec4 baseTint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbaseTint=liningTint;');
   shader.fragmentShader='varying vec4 baseTint;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',`#include <map_fragment>
@@ -197,7 +198,24 @@ export function fitWardrobe(body,ivoryWorn){
    .replace('#include <color_fragment>',`#include <color_fragment>
     float suit=0.;
     // A scrap of the old swimsuit is painted in her armpit.
-    if(ivoryWorn)diffuseColor.rgb=mix(vec3(.525,.346,.302),diffuseColor.rgb,smoothstep(15.,23.,distance(vec3(abs(suitPoint.x),suitPoint.yz)*1000.,vec3(149.,1434.,-54.))));
+    if(ivoryWorn||ginghamWorn)diffuseColor.rgb=mix(vec3(.525,.346,.302),diffuseColor.rgb,smoothstep(15.,23.,distance(vec3(abs(suitPoint.x),suitPoint.yz)*1000.,vec3(149.,1434.,-54.))));
+    // Cherry uses the same pose-smoothed inner leg line, with a narrower
+    // panel rising towards the bows. Anchor the checks in the rest pose.
+    if(ginghamWorn && abs(suitPoint.x)<.21 && suitPoint.y>.83 && suitPoint.y<1.11){
+     vec3 mm=suitPoint*1000.;
+     float x=abs(mm.x),front=smoothstep(-75.,8.,mm.z);
+     float rise=pow(min(1.,x/170.),2.5);
+     float waist=1047.-41.*front+(41.+37.*front)*rise;
+     float leg=862.+mix(1.,1.37,front)*x;
+     float opening=mix(evenEdge*1.4,mm.y-min(waist-13.,leg),smoothstep(910.,954.,mm.y));
+     float edge=min(waist-mm.y,opening);
+     float aa=max(.45,fwidth(edge)*.55);
+     suit=smoothstep(-aa,aa,edge);
+     vec2 checkUV=vec2(mm.x,mm.y-23.*rise)/14.;
+     vec3 checks=texture2D(ivoryKnit,checkUV).rgb;
+     checks*=1.-.14*exp(-pow(abs(edge-2.)/1.25,2.));
+     diffuseColor.rgb=mix(diffuseColor.rgb,checks,suit);
+    }
     if(ivoryWorn && abs(suitPoint.x)<.21 && suitPoint.y>.83 && suitPoint.y<1.61){
      vec3 mm=suitPoint*1000.;
      float x=abs(mm.x);
