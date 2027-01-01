@@ -3840,8 +3840,15 @@ baseTint=liningTint;`),S.fragmentShader=`varying vec4 baseTint;
      float x=abs(mm.x),front=smoothstep(-75.,8.,mm.z);
      float rise=pow(min(1.,x/170.),2.5);
      float waist=1047.-41.*front+(41.+37.*front)*rise;
-     float leg=862.+mix(1.,1.37,front)*x;
-     float opening=mix(evenEdge*1.4,mm.y-min(waist-13.,leg),smoothstep(910.,954.,mm.y));
+     // Raise the cut over the thigh crease, tapering into the side ties.
+     // Keep the central seam continuous as the legs spread.
+     float inset=smoothstep(7.,35.,x);
+     float inner=evenEdge*1.4-inset*mix(22.,26.,front);
+     float leg=875.+mix(1.21,1.72,front)*x+inset*10.*(1.-smoothstep(48.,93.,x));
+     float band=waist-11.;
+     float blend=max(0.,30.-abs(band-leg));
+     float rim=min(band,leg)-blend*blend/120.;
+     float opening=mix(inner,mm.y-rim,smoothstep(902.,960.,mm.y));
      float edge=min(waist-mm.y,opening);
      float aa=max(.45,fwidth(edge)*.55);
      suit=smoothstep(-aa,aa,edge);
