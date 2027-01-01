@@ -222,14 +222,15 @@ export async function loadRig(canvas,progress){
   renderer.shadowMap.autoUpdate=!session||!(++frames%3);
   renderer.render(scene,camera);
  }
- // Her yoga (yoga.bin): downloaded once, the first time she does it.
- let lesson;
- const yoga=()=>lesson??=load(new URL('./yoga.bin?v=1',import.meta.url).href).then(r=>r.arrayBuffer())
-  .then(b=>performanceRig.learn('Yoga',new Int16Array(gunzipSync(new Uint8Array(b)).buffer)))
-  .catch(e=>{lesson=null;throw e});
+ // Her yoga and her dance (yoga.bin, dance.bin): each downloaded once, the first time she does it.
+ const lessons={};
+ const lesson=(key,file,fps)=>lessons[key]??=load(new URL(file,import.meta.url).href).then(r=>r.arrayBuffer())
+  .then(b=>performanceRig.learn(key,new Int16Array(gunzipSync(new Uint8Array(b)).buffer),fps))
+  .catch(e=>{lessons[key]=null;throw e});
+ const learn={Yoga:()=>lesson('Yoga','./yoga.bin?v=1',24),Dance:()=>lesson('Dance','./dance.bin?v=1',30)};
  // Put every room and outfit on disk, one at a time, so that a change needs no download.
  const keep=async when=>{for(const url of [...rooms.files(when),...garmentFiles()])await save(url).catch(()=>{})};
- const rig={view,keep,yoga,wear:clothes.wear,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
+ const rig={view,keep,learn,wear:clothes.wear,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
  if(navigator.xr){
   rig.enterXR=async(tick,end,menu=[])=>{
    const xr=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']});

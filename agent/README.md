@@ -45,3 +45,7 @@ Her hanging hands take a soft curl and move their fingers a little on their own 
 ## Yoga
 
 The yoga button plays `yoga.bin`: palms together, tree, warrior two, cross-legged with closed eyes, and back to her usual stance. The motion was captured from a reference video (Gemini pictures, animated and tracked on Comfy Cloud) and fitted to her skeleton by `src/yoga.py`, which keeps standing feet in place and her seat on the floor. Channels are stored one after the other as differences between frames; `learn` in `src/motion.js` reads them. Both ends are the last frame of the walk's stop, so the clip must be made again if that changes. She keeps on whatever she is wearing. During the sequence `src/secondary.js` also lets her soft parts hang the way gravity pulls in each pose, relative to how she stands.
+
+## Dance
+
+The dance button plays `dance.bin` (13 seconds at 30 frames a second, plus a step in and out of her usual stance). The motion was captured with SAM 3D Body on Comfy Cloud from a studio video of a dancer and fitted to her skeleton by `src/dance.py`: the camera's tilt is taken out, standing feet stay in place and lie flat although the dancer wore heels, and hands that would sink into her hips are moved out. It is stored and played the same way as the yoga, and there is no music with it.

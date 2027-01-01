@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=78';
+import { Avatar } from './avatar.js?v=79';
 
 const $ = (id) => document.getElementById(id);
 const log = $('log'), statusEl = $('status'), micBtn = $('mic'), interimEl = $('interim');
@@ -75,23 +75,24 @@ for (const [key,label] of Object.entries(outfits)) {
   img.alt='';img.src='wardrobe/'+key+'.webp';b.append(img,document.createTextNode(label));
   b.onclick=()=>dress(key);choices.set(key,b);$('look-list').append(b);
 }
-// Yoga: she does the sequence in whatever she is wearing. Again to stop.
-async function yoga() {
-  if (avatar.inYoga) { avatar.stopYoga(); return; }
-  const b = $('yoga');
+// Yoga and dancing: she does it in whatever she is wearing. Again to stop.
+async function perform(clip) {
+  const id = clip.toLowerCase(), b = $(id);
+  if (b.getAttribute('aria-pressed') === 'true') { avatar.stopShow(); return; }
   if (b.disabled || !avatar.arrived) return;
-  const done = waiting('yoga', 'Getting ready for yoga…');
+  const done = waiting(id, clip === 'Yoga' ? 'Getting ready for yoga…' : 'Getting ready to dance…');
   b.disabled = true;
   try {
     if (!$('looks').hidden) showLooks(false);
-    await avatar.rig.yoga();
+    await avatar.rig.learn[clip]();
     done(); b.disabled = false;
-    b.setAttribute('aria-pressed', 'true'); b.title = 'Stop yoga';
-    await avatar.yoga();
-  } catch (e) { console.error(e); addMsg('error', 'Mira couldn’t get ready for yoga. Please try again.'); }
-  finally { done(); b.disabled = false; b.setAttribute('aria-pressed', 'false'); b.title = 'Yoga'; }
+    b.setAttribute('aria-pressed', 'true'); b.title = clip === 'Yoga' ? 'Stop yoga' : 'Stop dancing';
+    await avatar.perform(clip);
+  } catch (e) { console.error(e); addMsg('error', 'Mira couldn’t get ready for that. Please try again.'); }
+  finally { done(); b.disabled = false; b.setAttribute('aria-pressed', 'false'); b.title = clip; }
 }
-$('yoga').onclick = yoga;
+const yoga = () => perform('Yoga'), dance = () => perform('Dance');
+$('yoga').onclick = yoga; $('dance').onclick = dance;
 function showLooks(open) {
   $('looks').hidden=!open;
   $('wardrobe').setAttribute('aria-expanded',String(open));
@@ -192,6 +193,7 @@ const vrMenu = [
   { label: 'Room', icon: '🏠', items: SCENES.map((name, n) => ({ label: { room: 'Living room' }[name] || name[0].toUpperCase() + name.slice(1), image: `bg/small/${name}.jpg`, pick: () => setScene(n), on: () => scene === n })) },
   { label: 'Clothes', icon: '👗', items: Object.entries(outfits).map(([key, label]) => ({ label, image: `wardrobe/${key}.webp`, pick: () => dress(key), on: () => wearing === key })) },
   { label: 'Yoga', icon: '🧘', pick: yoga, on: () => avatar.inYoga },
+  { label: 'Dance', icon: '💃', pick: dance, on: () => avatar.inDance },
 ];
 async function showVR() {
   if (!avatar.canVR()) return;
