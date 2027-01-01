@@ -2,6 +2,7 @@ import { ivory,weaveUrl } from './ivory.js';
 import { hideUnder,lounge,loungeUrl,loungeWorn } from './lounge.js';
 import { fitWardrobe } from './wardrobe-fit.js';
 import { gingham } from './gingham.js';
+import hems from './hems.json';
 import * as T from 'three';
 import { load as stored } from './store.js';
 import { picture, put, refill } from './lean.js';
@@ -15,6 +16,7 @@ export const garmentFiles=()=>[...PACKS.map(packUrl),...CLOTHS.map(clothUrl),wea
 
 // The halters come with a detached patch on the inside of the left arm.
 // Drop only its faces; the vertices keep their numbers for the sparse pose updates.
+// Their edges are jagged: hems.py worked out how far each point moves to make them smooth.
 function trim(g){
  const index=g.index.array,p=g.attributes.position,keep=[];
  for(let i=0;i<index.length;i+=3){
@@ -22,6 +24,11 @@ function trim(g){
   if(Math.min(p.getX(a),p.getX(b),p.getX(c))<=.15)keep.push(a,b,c);
  }
  g.setIndex(keep);
+ if(p.count!==hems.count)throw Error('The hems belong to another halter');
+ const read=(text,Type)=>new Type(Uint8Array.from(atob(text),c=>c.charCodeAt(0)).buffer);
+ const moves=read(hems.moves,Int8Array),bones=read(hems.bones,Uint8Array),pull=read(hems.pull,Uint16Array),{skinIndex,skinWeight}=g.attributes;
+ for(let i=0;i<moves.length;i++)p.array[i]+=moves[i]/25e3;
+ read(hems.ids,Uint16Array).forEach((id,i)=>{for(let k=0;k<4;k++){skinIndex.setComponent(id,k,bones[4*i+k]);skinWeight.setComponent(id,k,pull[4*i+k]/65535)}});
 }
 
 export function wardrobe(root,nodes,load,fit,drop){
