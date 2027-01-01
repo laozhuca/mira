@@ -4,6 +4,7 @@ import { fitWardrobe } from './wardrobe-fit.js';
 import { gingham } from './gingham.js';
 import * as T from 'three';
 import { load as stored } from './store.js';
+import { picture, put, refill } from './lean.js';
 
 // Garment packs contain only skin weights, materials and sparse cloth deformations.
 // All looks use the already animated Sage skeleton, including the secondary motion.
@@ -20,13 +21,12 @@ export function wardrobe(root,nodes,load,fit,drop){
  const bind=body.geometry.attributes.position.array.slice();
  const sage={parts:root.children.filter(o=>o.name.startsWith('Wear_Sage_')),map:lining,update(){}};
  tailor(sage.parts);
+ const sagePictures=new Set(sage.parts.flatMap(o=>Object.values(o.material).filter(t=>t?.isTexture)));
  const looks=new Map([['sage',Promise.resolve(sage)]]),textures=new Map();
  let current=sage,request=0;
  function fabric(id){
-  if(!textures.has(id))textures.set(id,stored(clothUrl(id)).then(r=>r.blob()).then(async b=>{
-   const link=URL.createObjectURL(b);try{return await new T.TextureLoader().loadAsync(link)}finally{URL.revokeObjectURL(link)}
-  }).then(t=>{
-   t.flipY=lining.flipY;t.colorSpace=lining.colorSpace;t.wrapS=lining.wrapS;t.wrapT=lining.wrapT;
+  if(!textures.has(id))textures.set(id,stored(clothUrl(id)).then(r=>r.blob()).then(b=>picture(b,lining.flipY)).then(t=>{
+   t.colorSpace=lining.colorSpace;t.wrapS=lining.wrapS;t.wrapT=lining.wrapT;
    return t;
   }).catch(e=>{textures.delete(id);throw e}));
   return textures.get(id);
@@ -57,20 +57,22 @@ export function wardrobe(root,nodes,load,fit,drop){
    look.then(l=>{
     for(const o of l.parts){
      root.remove(o);drop(o);o.geometry.dispose();
-     o.userData.net?.dispose();for(const t of Object.values(o.material))if(t?.isTexture){t.dispose();t.source.data?.close?.()}
+     o.userData.net?.dispose();for(const t of Object.values(o.material))if(t?.isTexture)put(t)
     }
    }).catch(()=>{});
   }
-  for(const [id,cloth] of textures)cloth.then(t=>{if(t!==current.map){if(textures.get(id)===cloth)textures.delete(id);t.dispose()}}).catch(()=>{});
-  // These go to the graphics card again when they are needed.
-  if(lining!==current.map)lining.dispose();
-  if(current!==sage)for(const o of sage.parts){o.geometry.dispose();for(const t of Object.values(o.material))if(t?.isTexture&&t!==lining)t.dispose()}
+  for(const [id,cloth] of textures)cloth.then(t=>{if(t!==current.map){if(textures.get(id)===cloth)textures.delete(id);put(t)}}).catch(()=>{});
+  // These are unpacked again when they are needed (refill, below).
+  if(lining!==current.map)put(lining);
+  if(current!==sage)for(const o of sage.parts)o.geometry.dispose();
+  if(current!==sage)for(const t of sagePictures)if(t!==lining)put(t);
  }
  async function wear(key){
   if(!['sage','amber','cocoa','riviera','vamp','gingham','ivory','lounge'].includes(key))throw Error('Unknown look');
   const id=++request;
   if(!looks.has(key))looks.set(key,prepare(key).catch(e=>{looks.delete(key);throw e}));
   const next=await looks.get(key);
+  if(next===sage&&current!==sage)await refill([...sagePictures,lining]);
   if(id!==request)return false;
   // Swap complete sets in one frame, including the matching opaque lining.
   for(const o of current.parts)o.visible=false;

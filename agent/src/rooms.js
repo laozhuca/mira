@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { load } from './store.js';
+import { picture as unpacked, put, remember } from './lean.js';
 
 // Mira's rooms: small models with the light already baked into them (COLOR_0 = sqrt(light/4):
 // red daylight, green lamplight, blue the glow of the lamps), so one model serves every hour.
@@ -52,16 +53,15 @@ void main(){
 // Only the room she is in stays in memory: a headset can't hold them all.
 function release(loaded){
  loaded.then(o=>{
-  const free=t=>{t?.dispose();t?.source.data?.close?.()};
-  if(o.isTexture)free(o);
-  else o.traverse(m=>{if(m.isMesh){m.geometry.dispose();free(m.material.uniforms.map.value)}});
+  if(o.isTexture)put(o);
+  else o.traverse(m=>{if(m.isMesh){m.geometry.dispose();put(m.material.uniforms.map.value);m.material.dispose()}});
  }).catch(()=>{});
 }
 function keepOnly(cache,name){for(const [key,p] of cache)if(key!==name){cache.delete(key);release(p)}}
 
 export function createRooms(scene,horizonHeight){
  const day={value:new T.Vector3()},lamp={value:new T.Vector3()},mood={value:new T.Vector3(1,1,1)};
- const models=new Map(),views=new Map(),loader=new GLTFLoader(),pictures=new T.TextureLoader();
+ const models=new Map(),views=new Map(),loader=new GLTFLoader();
  const url=file=>new URL('./rooms/'+file+'?v=3',import.meta.url).href;
  const state={mira:TIMES.day.mira,power:1};
  let free=null,ground=0,place='',tall=1,middle=0;
@@ -79,7 +79,8 @@ export function createRooms(scene,horizonHeight){
  outside.renderOrder=-10;outside.frustumCulled=false;outside.visible=false;scene.add(outside);
  function model(name){
   if(!models.has(name)){
-   const p=load(url(name+'.glb')).then(r=>r.arrayBuffer()).then(b=>loader.parseAsync(b,'')).then(({scene:g})=>{
+   const p=load(url(name+'.glb')).then(r=>r.arrayBuffer()).then(b=>loader.parseAsync(b,'')).then(async file=>{
+    await remember(file);const g=file.scene;file.parser=null;
     g.traverse(o=>{
      if(!o.isMesh)return;
      const m=o.material;m.map.anisotropy=4;
@@ -93,9 +94,7 @@ export function createRooms(scene,horizonHeight){
  }
  function view(name){
   if(!views.has(name)){
-   const p=load(url('view-'+name+'.jpg')).then(r=>r.blob()).then(async b=>{
-    const link=URL.createObjectURL(b);try{return await pictures.loadAsync(link)}finally{URL.revokeObjectURL(link)}
-   }).then(t=>{
+   const p=load(url('view-'+name+'.jpg')).then(r=>r.blob()).then(b=>unpacked(b)).then(t=>{
     t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;
     if(name.startsWith(ROUND)){t.wrapS=T.RepeatWrapping;t.userData.turn=[-1,1]}
     else{t.wrapS=T.MirroredRepeatWrapping;t.userData.turn=[-4,2.5]}

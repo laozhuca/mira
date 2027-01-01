@@ -12,7 +12,7 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=82';
+import { loadRig } from './rig.js?v=83';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
@@ -134,6 +134,7 @@ export class Avatar {
     this.play(clip, (performance.now() - this.start) / 1000);
     this.close = 0; this.home = true;
     await new Promise((done) => { this.showDone = () => { this.showDone = null; done(); }; });
+    if (this.act?.clip !== clip) this.rig.forget(clip); // it stays on disk
     if (this.inShow) return; // straight on to the other one
     if (this.close === 0) this.close = this.closeBefore;
     this.closeBefore = null;

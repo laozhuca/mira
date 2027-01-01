@@ -1,6 +1,7 @@
 import { load as stored } from './store.js';
 export const weaveUrl=new URL('./wardrobe/ivory-knit.webp?v=1',import.meta.url).href;
 import * as T from 'three';
+import { picture } from './lean.js';
 import rings from './ivory.json';
 import holes from './armholes.json';
 import legs from './legline.json';
@@ -80,9 +81,7 @@ export function shadeKnit(shader){
   shader.vertexShader.replace(marker,marker+'\nif(ivoryWorn || (ginghamWorn && position.y<1.1)) objectNormal=normalize(mix(objectNormal,knitNormal.xyz,knitNormal.w));');
 }
 export async function ivory(body,bind,map){
- const url=URL.createObjectURL(await (await stored(weaveUrl)).blob());
- let weave;
- try{weave=await new T.TextureLoader().loadAsync(url)}finally{URL.revokeObjectURL(url)}
+ const weave=await picture(await (await stored(weaveUrl)).blob());
  weave.colorSpace=T.SRGBColorSpace;weave.channel=1;weave.anisotropy=4;
  const parts=[],updates=[],cells=new Map(),attr=body.geometry.attributes;
  const code=(x,y,z)=>Math.floor(x/25)*10000+Math.floor(y/25)*100+Math.floor(z/25);

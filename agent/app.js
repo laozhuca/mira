@@ -1,4 +1,4 @@
-import { Avatar } from './avatar.js?v=89';
+import { Avatar } from './avatar.js?v=90';
 
 const $ = (id) => document.getElementById(id);
 const log = $('log'), statusEl = $('status'), micBtn = $('mic'), interimEl = $('interim');
@@ -171,6 +171,7 @@ function laTime() {
   return 'night';
 }
 let shownRoom = '';
+const hidePicture = () => { $('bg').hidden = true; $('bg').removeAttribute('src'); }; // its memory goes too
 let scene = Math.max(0, SCENES.indexOf(localStorage.getItem('mira-agent-scene')));
 function showBackground() {
   const name = SCENES[scene], when = laTime(), src = `bg/${name}-${when}.jpg`;
@@ -180,7 +181,7 @@ function showBackground() {
   if (avatar.rig && shownRoom !== src) {
     shownRoom = src;
     const done = waiting('room', { room: 'Loading her living room…' }[name] || `Loading the ${name}…`);
-    avatar.setRoom(name, when).then(() => { bg.hidden = true; }, (e) => { console.error(e); shownRoom = ''; if (!bg.hidden) picture(); }).finally(done);
+    avatar.setRoom(name, when).then(hidePicture, (e) => { console.error(e); shownRoom = ''; if (!bg.hidden) picture(); }).finally(done);
   }
   $('scene').title = `Background: ${name} (${when} in LA)`;
   $('scene').setAttribute('aria-label', `Change background (${name}, ${when})`);
@@ -234,7 +235,7 @@ avatar.load((f) => { loadState.avatar = f; showLoad(); })
     const savedLook = localStorage.getItem(wardrobeKey);
     if (choices.has(savedLook) && savedLook!=='sage') dress(savedLook);
     const name = SCENES[scene], when = laTime();
-    await avatar.setRoom(name, when).then(() => { shownRoom = `bg/${name}-${when}.jpg`; $('bg').hidden = true; }, (e) => { console.error(e); shownRoom = ''; });
+    await avatar.setRoom(name, when).then(() => { shownRoom = `bg/${name}-${when}.jpg`; hidePicture(); }, (e) => { console.error(e); shownRoom = ''; });
     loadState.avatar = 1; loadState.avatarDone = true; showLoad(); showVR();
     // Her other rooms and outfits go to this browser's disk once she has arrived; only the ones in use are in memory.
     if (!navigator.connection?.saveData) setTimeout(() => avatar.rig.keep(when), 12000); })
@@ -673,6 +674,8 @@ class Speaker {
     if (audio.lipKeys) avatar.speak(audio.lipKeys, () => this.ctx.currentTime - (this.ctx.outputLatency || 0) - t0 + 0.035);
     await new Promise((res) => { src.onended = res; src.start(t0); });
     cancelAnimationFrame(raf);
+    if (this.source === src) this.source = null; // the sound can go
+    src.disconnect(); an.disconnect();
     avatar.speak(null);
     avatar.setLevel(0);
   }

@@ -19,7 +19,7 @@ export function save(url){
  })().finally(()=>busy.delete(url)));
  return busy.get(url);
 }
-export async function load(url){
- if(await save(url)){const kept=await (await open())?.match(url).catch(()=>null);if(kept)return kept}
- return get(url);
-}
+const kept=async url=>{try{return await (await open())?.match(url)}catch{return null}};
+export async function load(url){return (await save(url)&&await kept(url))||get(url)}
+// From disk if it is there, or else straight from the network: for what the visitor is waiting for. save() it later.
+export async function quick(url){return await kept(url)||get(url)}

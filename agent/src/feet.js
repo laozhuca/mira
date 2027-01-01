@@ -6,7 +6,8 @@ import { loadPart } from './hands.js';
 // joint for all toes, so each toe bends at its own root by as much as that one does.
 const CUT=.165; // where her old skin stops, above the floor (m)
 
-export const loadFeet=()=>loadPart(new URL('./feet.bin?v=2',import.meta.url));
+export const feetUrl=new URL('./feet.bin?v=2',import.meta.url).href;
+export const loadFeet=()=>loadPart(feetUrl);
 
 export function wearFeet({meta,part,map,normalMap},body,nodes){
  const own=body.skeleton,bones=[],inverses=[],roots=[],geometry=new T.BufferGeometry();

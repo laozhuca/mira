@@ -3,7 +3,8 @@ import {giveWay} from './hair-touch.js';
 import {handDetail} from './hand-detail.js';
 import {relax} from './relax.js';
 import { wardrobe, packUrl, garmentFiles } from './wardrobe.js';
-import { load, save } from './store.js';
+import { load, save, quick } from './store.js';
+import { put, refill, remember, shrink, slim, texturesOf } from './lean.js';
 import { motion } from './motion.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -12,8 +13,8 @@ import { unpack, sparseLoader, sparseUpdates } from './packed.js';
 import { elbows } from './elbows.js';
 import { hips } from './hips.js';
 import { wrists } from './wrists.js';
-import { loadHands, wearHands } from './hands.js';
-import { loadFeet, wearFeet } from './feet.js';
+import { loadHands, handsUrl, wearHands } from './hands.js';
+import { loadFeet, feetUrl, wearFeet } from './feet.js';
 import { createRooms } from './rooms.js';
 import { createVisitor } from './vr.js';
 
@@ -21,22 +22,20 @@ const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>T.MathUtils.smootherstep(x,0,1);
 // Mira's eyes are 1.78 m up; the camera sits a little above them.
 const CAMERA_HEIGHT=1.9,LENS=30;
+const rigUrl=new URL('./rig.bin?v=1',import.meta.url).href;
 async function model(progress,pack){
- const response=pack?await load(pack):await fetch(new URL('./rig.bin',import.meta.url));
- if(!response.ok)throw Error('Model '+response.status);
+ const response=await (pack?load(pack):quick(rigUrl));
  const size=Number(response.headers.get('content-length'))||15000000;
- let received=0;const chunks=[];
- const reader=response.body.getReader();
- while(true){
-  const {done,value}=await reader.read();if(done)break;
-  chunks.push(value);received+=value.byteLength;progress(.84*clamp(received/size));
- }
- const blob=new Blob(chunks);
- const packed=window.DecompressionStream?new Uint8Array(await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()):gunzipSync(new Uint8Array(await blob.arrayBuffer()));
+ let received=0;
+ // Unpacked as it arrives, so the packed file is never in memory as a whole.
+ const count=new TransformStream({transform(part,to){received+=part.byteLength;progress(.84*clamp(received/size));to.enqueue(part)}});
+ const arriving=response.body.pipeThrough(count),whole=stream=>new Response(stream).arrayBuffer().then(b=>new Uint8Array(b));
+ const packed=window.DecompressionStream?await whole(arriving.pipeThrough(new DecompressionStream('gzip'))):gunzipSync(await whole(arriving));
  const {raw,spec,n,jpg}=unpack(packed);
  progress(.9);
  const file=await sparseLoader(new GLTFLoader(),jpg).parseAsync(raw.buffer,'');
  const update=sparseUpdates(file,spec,raw,n);
+ await remember(file);
  file.parser=null; // it holds a second copy of the whole model
  return {file,update};
 }
@@ -85,6 +84,7 @@ export async function loadRig(canvas,progress){
   for(const [k] of pairs)names.add(k);
   face.push([o,pairs]);
  });
+ await Promise.all([nodes.Upper_teeth?.material.map,nodes.Midnight.material.roughnessMap].map(t=>shrink(t,768)));
  const clip=file.animations[0],period=clip.duration;
  // Blend opposing phases of the actual Sage walk to settle into a balanced stance.
  const tracks=[];
@@ -138,6 +138,7 @@ export async function loadRig(canvas,progress){
  const follow=secondary(nodes,performanceRig.rest),yieldHair=giveWay([nodes.Hair,nodes.Hair_Crown],nodes);
  const {sample,mix,clips}=performanceRig;
  const loosen=hands&&relax(nodes,hands.meta,performanceRig.rest);
+ let paused=false,tidied=0;
  let frames=0,stand=0,lastLight=-1,lastRoom=null,session=null,visitor=null;
  const spot=new T.Vector3(); // where she stands
  function render(pose,body){
@@ -220,17 +221,41 @@ export async function loadRig(canvas,progress){
   else visitor?.update(view.notice&&performance.now()<view.notice.until?view.notice.text:'',view.busy||'');
   // A headset draws twice: there the soft shadow follows every third frame.
   renderer.shadowMap.autoUpdate=!session||!(++frames%3);
+  if(paused)return;
   renderer.render(scene,camera);
+  const now=performance.now();if(now-tidied>1500){tidied=now;slim(scene,renderer)}
  }
- // Her yoga and her dances (yoga.bin, dance.bin, sway.bin, groove.bin, cheer.bin): each downloaded once, the first time she does it.
+ // The graphics card can lose everything (a phone or headset short of memory), and a page in the background
+ // gives its share back after a minute. Then her pictures are unpacked again from their files.
+ async function wake(){
+  try{await refill(texturesOf(scene))}catch(e){console.error(e)}
+  if(!renderer.getContext().isContextLost()&&(!document.hidden||session))paused=false;
+ }
+ canvas.addEventListener('webglcontextlost',()=>{paused=true});
+ canvas.addEventListener('webglcontextrestored',wake);
+ let away;
+ document.addEventListener('visibilitychange',()=>{
+  clearTimeout(away);
+  if(!document.hidden){if(paused)wake();return}
+  away=setTimeout(()=>{
+   if(session||!document.hidden)return;
+   paused=true;
+   for(const t of texturesOf(scene))put(t);
+   scene.traverse(o=>o.geometry?.dispose());
+  },60000);
+ });
+ // Her yoga and her dances (yoga.bin, dance.bin, sway.bin, groove.bin, cheer.bin): on disk after the first time, and in
+ // memory only while she does it.
  const lessons={};
  const lesson=(key,file,fps)=>lessons[key]??=load(new URL(file,import.meta.url).href).then(r=>r.arrayBuffer())
   .then(b=>performanceRig.learn(key,new Int16Array(gunzipSync(new Uint8Array(b)).buffer),fps))
   .catch(e=>{lessons[key]=null;throw e});
- const learn={Yoga:()=>lesson('Yoga','./yoga.bin?v=1',24),Dance:()=>lesson('Dance','./dance.bin?v=1',30),Sway:()=>lesson('Sway','./sway.bin?v=2',30),Groove:()=>lesson('Groove','./groove.bin?v=3',30),Cheer:()=>lesson('Cheer','./cheer.bin?v=3',30)};
- // Put every room and outfit on disk, one at a time, so that a change needs no download.
- const keep=async when=>{for(const url of [...rooms.files(when),...garmentFiles()])await save(url).catch(()=>{})};
- const rig={view,keep,learn,wear:clothes.wear,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
+ const MOVES={Yoga:['./yoga.bin?v=1',24],Dance:['./dance.bin?v=1',30],Sway:['./sway.bin?v=2',30],Groove:['./groove.bin?v=3',30],Cheer:['./cheer.bin?v=3',30]};
+ const learn=Object.fromEntries(Object.entries(MOVES).map(([key,[file,fps]])=>[key,()=>lesson(key,file,fps)]));
+ const forget=key=>{lessons[key]=null;performanceRig.forget(key)};
+ // Put her, her dances, and every room and outfit on disk, one at a time, so that a change needs no download.
+ const keep=async when=>{for(const url of [rigUrl,handsUrl,feetUrl,...Object.values(MOVES).map(([file])=>new URL(file,import.meta.url).href),...rooms.files(when),...garmentFiles()])await save(url).catch(()=>{})};
+ const rig={view,keep,learn,forget,wear:clothes.wear,room:rooms.show,names:[...names],render,sample,mix,clips,inXR:()=>!!session};
  if(navigator.xr){
   rig.enterXR=async(tick,end,menu=[])=>{
    const xr=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','hand-tracking']});

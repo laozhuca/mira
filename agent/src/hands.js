@@ -1,23 +1,21 @@
 import * as T from 'three';
+import { quick } from './store.js';
+import { picture } from './lean.js';
 
 // Her hands are a model of their own (painted by Gemini, built by Meshy) in hands.bin: one mesh for both,
 // with the finger joints at the knuckles. The bones keep their names and only move to the new joints,
 // so every recorded gesture still drives them. It starts above the wrist, lying on her own arm there.
 const CUT=-.066; // where her old skin stops, measured along the arm from the wrist (m)
 
-export const loadHands=()=>loadPart(new URL('./hands.bin?v=2',import.meta.url));
+export const handsUrl=new URL('./hands.bin?v=2',import.meta.url).href;
+export const loadHands=()=>loadPart(handsUrl);
 
 // A piece of her body in a file of its own: hands.bin, feet.bin.
 export async function loadPart(url){
- const response=await fetch(url);
- if(!response.ok)throw Error(url.pathname+' '+response.status);
- const raw=await response.arrayBuffer(),n=new DataView(raw).getUint32(0,true),meta=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,n)));
+ const raw=await (await quick(url)).arrayBuffer(),n=new DataView(raw).getUint32(0,true),meta=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,n)));
  const part=(name,Type=Uint8Array)=>{const [at,size]=meta.parts[name];return new Type(raw.slice(4+n+at,4+n+at+size))};
- const picture=async name=>{
-  const link=URL.createObjectURL(new Blob([part(name)],{type:'image/jpeg'}));
-  try{const t=await new T.TextureLoader().loadAsync(link);t.flipY=false;t.anisotropy=4;return t}finally{URL.revokeObjectURL(link)}
- };
- const [map,normalMap]=await Promise.all([picture('map'),picture('normalMap')]);
+ const skin=async name=>{const t=await picture(new Blob([part(name)],{type:'image/jpeg'}),false);t.anisotropy=4;return t};
+ const [map,normalMap]=await Promise.all([skin('map'),skin('normalMap')]);
  map.colorSpace=T.SRGBColorSpace;
  return {meta,part,map,normalMap};
 }
