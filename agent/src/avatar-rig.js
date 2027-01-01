@@ -10,6 +10,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { unpack, sparseLoader, sparseUpdates } from './packed.js';
 import { elbows } from './elbows.js';
+import { hips } from './hips.js';
 import { wrists } from './wrists.js';
 import { loadHands, wearHands } from './hands.js';
 import { loadFeet, wearFeet } from './feet.js';
@@ -124,14 +125,15 @@ export async function loadRig(canvas,progress){
  const axis=new T.Vector3(...jaw.userData.hingeAxis).normalize();
  const base=new Map();
  for(const bone of [head,spine,nodes.mixamorigLeftArm,nodes.mixamorigRightArm,nodes.mixamorigLeftForeArm,nodes.mixamorigRightForeArm])base.set(bone,bone.quaternion.clone());
- const moveWrists=wrists(nodes.Midnight,nodes),joints=elbows(nodes.Midnight,nodes);
+ const moveWrists=wrists(nodes.Midnight,nodes),joints=elbows(nodes.Midnight,nodes),pelvis=hips(nodes.Midnight,nodes);
+ for(const o of root.children)if(o.name.startsWith('Wear_'))pelvis.fit(o);
  let fingers;
  if(hands){
   const mesh=wearHands(hands,nodes.Midnight,nodes);
   joints.fit(mesh);
   fingers=handDetail(mesh,nodes,hands.meta);
  }
- const clothes=wardrobe(root,nodes,key=>model(()=>{},packUrl(key)),joints.fit,joints.drop);
+ const clothes=wardrobe(root,nodes,key=>model(()=>{},packUrl(key)),(mesh,tight)=>{pelvis.fit(mesh,tight);joints.fit(mesh)},joints.drop);
  const performanceRig=motion(nodes,period);
  const follow=secondary(nodes,performanceRig.rest),yieldHair=giveWay([nodes.Hair,nodes.Hair_Crown],nodes);
  const {sample,mix,clips}=performanceRig;
@@ -180,7 +182,7 @@ export async function loadRig(canvas,progress){
   root.position.y=rooms.ground+stand;root.updateMatrixWorld(true);
   follow(pose.frameDelta??0,amount,body.floor??0);yieldHair(pose.frameDelta??0,body.hair,amount);
   if(amount){update();clothes.update()}
-  joints.update();
+  joints.update();pelvis.update();
   ['Left','Right'].forEach((side,i)=>{
    nodes['mixamorig'+side+'ToeBase'].getWorldPosition(vec);
    contact[i].position.x=vec.x;contact[i].position.z=vec.z;

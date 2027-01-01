@@ -42,7 +42,7 @@ export function wardrobe(root,nodes,load,fit,drop){
    const swing=/^Wear_Cocoa_(Gold|Pearls|Ties)$/.test(o.name);
    o.morphTargetInfluences=(swing?nodes.Wear_Sage_Tier1:body).morphTargetInfluences;
   }
-  const ties=key==='gingham'?gingham(parts,body):null;
+  const ties=key==='gingham'?gingham(parts,body,fit):null;
   tailor(parts);
   return {parts,map,update:ties?()=>{update();ties()}:update};
  }

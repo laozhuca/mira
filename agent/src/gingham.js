@@ -90,10 +90,10 @@ function gusset(accessory){
  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  g.setIndex(tri);g.computeVertexNormals();
- accessory(g,new T.MeshStandardMaterial({map:cloth(),roughness:.93,side:T.DoubleSide}),'Hips');
+ return accessory(g,new T.MeshStandardMaterial({map:cloth(),roughness:.93,side:T.DoubleSide}),'Hips');
 }
 
-export function gingham(parts,body){
+export function gingham(parts,body,fit){
  const pick=k=>parts.find(o=>o.name==='Wear_Cocoa_'+k);
  const top=pick('Halter'),bottom=pick('Briefs'),gold=pick('Gold'),pearl=pick('Pearls');
  for(const o of [gold,pearl]){
@@ -103,7 +103,7 @@ export function gingham(parts,body){
  }
  print(top,true);print(bottom,false);
  parts.splice(0,parts.length,top,bottom,gold,pearl);
- gusset(accessory);
+ fit(gusset(accessory),true); // it follows a raised thigh
  const knots=[];
  // Thin gold bangle in the right forearm bind frame.
  const bangle=new T.TorusGeometry(.031,.0024,10,64);
