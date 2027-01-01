@@ -12,7 +12,7 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=87';
+import { loadRig } from './rig.js?v=88';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
@@ -190,7 +190,7 @@ export class Avatar {
     if (!this.idleAction && t >= this.idleAfter) {
       if (!this.idleQueue.length) {
         const hands = Math.random() < .5 ? ['Inspect','Brush'] : ['Brush','Inspect'];
-        this.idleQueue = ['Shift', hands[0], 'Glance', hands[1], 'Shift', 'Glance'];
+        this.idleQueue = ['Shift', hands[0], 'Glance', hands[1], 'Shift'];
       }
       this.idleAction = {clip:this.idleQueue.shift(), start:t};
     }
@@ -203,13 +203,16 @@ export class Avatar {
     }
     const pulse = (a,b,c,d) => ease(unit((age-a)/(b-a))) * ease(unit((d-age)/(d-c)));
     pose.idleWeight = pulse(0,.6,4.25,5);
+    if (clip === 'Brush') pose.stillHead = pose.idleWeight;
     if (clip === 'Glance') {
       // Gaze names are screen-relative in the head GLB. Lead each
       // turn, then relax the eyes as the neck catches up.
+      pose.ownLook = pulse(0,.2,3.4,4.1);
       pose['Gaze Right'] = .83 * pulse(.10,.23,1.51,1.94) + .72 * pulse(.10,.24,.49,1.14);
       pose['Gaze Left'] = .74 * pulse(1.88,2.04,3.34,3.89) + .68 * pulse(1.88,2.04,2.31,2.93);
     } else if (clip === 'Inspect') {
       const watch = pulse(.22,.85,3.43,4.15);
+      pose.ownLook = watch;
       pose['Gaze Down'] = (1.44 - .46 * pulse(1.25,1.69,2.82,3.44)) * watch;
       pose['Gaze Left'] = .34 * watch;
     }
@@ -389,8 +392,13 @@ export class Avatar {
     pose.nod = 0.007 * Math.cos(t * 0.9) + say * 0.008 * Math.cos(t * 2.1);
     pose.roll = 0.008 * Math.sin(t * 0.6) + (this.mood === 'listening' ? 0.035 : 0);
     pose['Hair Sway'] += 0.14 * (1 + Math.sin(t * 1.5));
-    // Short fixations with pauses at center between them.
-    const glance = (1 - (goal.idleWeight || 0)) * (say ? .24 : .42);
+    // She looks at the camera, unless she has something else to look at: her nails, the room, a thought.
+    // Her head stays nearly still while she brushes her hair, and follows its own course in yoga.
+    const own = Math.max(goal.ownLook || 0, this.mood === 'thinking' && !ex ? .7 : 0);
+    pose.watch = 1 - own;
+    pose.watchHead = this.inYoga ? 0 : 45 - 37 * (goal.stillHead || 0);
+    // Short fixations beside it, with pauses between them.
+    const glance = (1 - (goal.idleWeight || 0)) * (say ? .1 : .18);
     const phase = t * .94 + .65 * Math.sin(t * .53);
     pose['Gaze Left'] += glance * ease(unit((Math.sin(phase) - .67) * 4));
     pose['Gaze Right'] += glance * ease(unit((-Math.sin(phase) - .72) * 5));

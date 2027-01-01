@@ -11,6 +11,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { unpack, sparseLoader, sparseUpdates } from './packed.js';
 import { elbows } from './elbows.js';
+import { gaze as watching } from './gaze.js';
 import { hips } from './hips.js';
 import { wrists } from './wrists.js';
 import { loadHands, handsUrl, wearHands } from './hands.js';
@@ -140,7 +141,7 @@ export async function loadRig(canvas,progress){
  const loosen=hands&&relax(nodes,hands.meta,performanceRig.rest);
  let paused=false,tidied=0;
  let frames=0,stand=0,lastLight=-1,lastRoom=null,session=null,visitor=null;
- const spot=new T.Vector3(); // where she stands
+ const watch=watching(nodes),spot=new T.Vector3(); // where she stands
  function render(pose,body){
   const t=body.entry,walk=1-ease((t-period-.54)/1.7);
   for(const [bone,rot] of base)bone.quaternion.copy(rot);
@@ -153,13 +154,14 @@ export async function loadRig(canvas,progress){
   floor.position.set(center.x,rooms.ground+.002,center.z);for(const c of contact)c.position.y=rooms.ground+.003;
   head.quaternion.multiply(q.setFromEuler(euler.set(pose.nod,pose.turn-.19*away,pose.roll)));
   spine.rotation.x+=pose.breath*.012;
+  const look=watch(camera,pose.frameDelta??0,pose.watch??0,pose.watchHead??0);
   jaw.quaternion.setFromAxisAngle(axis,(pose['Jaw Open']||0)*Math.PI/15);
   // A smile stretches the lips, and so do "ee" and "f": share that, or the lips tear there.
   const ee=pose['Pose Ee']||0,fv=pose['Pose F V']||0,wide=Math.min(1,.65*(pose['Pose Smile']||0)+.9*(pose['Pose Grin']||0));
   // Opposite gaze shapes encode the same arc. Quadratic weights retain
   // its depth when looking past a single authored key, including glints.
-  const x=(pose["Gaze Right"]||0)-(pose["Gaze Left"]||0);
-  const y=(pose["Gaze Up"]||0)-(pose["Gaze Down"]||0);
+  const x=(pose["Gaze Right"]||0)-(pose["Gaze Left"]||0)+look.x;
+  const y=(pose["Gaze Up"]||0)-(pose["Gaze Down"]||0)+look.y;
   const limit=Math.max(1,Math.hypot(x/1.55,y/1.45));
   const gaze={};
   for(const [a,b,v] of [["Right","Left",x/limit],["Up","Down",y/limit]]){
