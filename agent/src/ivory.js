@@ -2,6 +2,7 @@ import { load as stored } from './store.js';
 export const weaveUrl=new URL('./wardrobe/ivory-knit.webp?v=1',import.meta.url).href;
 import * as T from 'three';
 import rings from './ivory.json';
+import holes from './armholes.json';
 const {abs,cos,sin,PI,exp}=Math,{lerp,smoothstep}=T.MathUtils;
 function curve(x,...p){
  for(let i=2;i<p.length;i+=2)if(x<=p[i])return lerp(p[i-1],p[i+1],(x-p[i-2])/(p[i]-p[i-2]));
@@ -47,6 +48,16 @@ export function knitNormals(body){
   n.normalize().toArray(data,4*i);data[4*i+3]=mix;
  }
  g.setAttribute('knitNormal',new T.BufferAttribute(data,4));
+}
+// How far each point near the armholes lies inside the suit (mm). Skin in the armpit stretches unevenly, so a
+// line drawn with her arms down turns jagged once they are up. armholes.py evens it out over several poses.
+export function armholes(g){
+ const count=g.attributes.position.count,data=new Float32Array(count).fill(45);
+ if(count!==holes.count)throw Error('Armholes belong to another body');
+ const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+ const steps=new Uint16Array(bytes(holes.ids)),inside=new Int8Array(bytes(holes.inside));
+ for(let k=0,i=0;k<steps.length;k++){i+=steps[k];data[i]=inside[k]/3}
+ g.setAttribute('armhole',new T.BufferAttribute(data,1));
 }
 export function shadeKnit(shader){
  const marker='objectNormal=normalize(objectNormal+hemNormal);';
