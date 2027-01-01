@@ -182,7 +182,7 @@ export async function loadRig(canvas,progress){
   root.position.y=rooms.ground+stand;root.updateMatrixWorld(true);
   follow(pose.frameDelta??0,amount,body.floor??0);yieldHair(pose.frameDelta??0,body.hair,amount);
   if(amount){update();clothes.update()}
-  joints.update();pelvis.update();
+  joints.update();pelvis.update();clothes.settle(pose.frameDelta??0,rooms.ground);
   ['Left','Right'].forEach((side,i)=>{
    nodes['mixamorig'+side+'ToeBase'].getWorldPosition(vec);
    contact[i].position.x=vec.x;contact[i].position.z=vec.z;

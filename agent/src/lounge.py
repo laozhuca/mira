@@ -215,15 +215,54 @@ def strap(s):
     return V*[s,1,1],T if s>0 else T[:,::-1]
 a,b=strap(1),strap(-1);SV=np.r_[a[0],b[0]];ST=np.r_[a[1],b[1]+len(a[0])];SA,sj,sw=borrow(SV,np.zeros(len(SV)),skinW[:,N.index('mixamorigHips')]>=0,7,12)
 
+# ---------------------------------------------------------------- what moves
+# A coarse net over each garment is simulated in the browser (drape.js), and the cloth hangs on it. A net point is one of
+# the garment's own points: how freely it moves depends on its distance along the cloth from where the garment is held.
+from scipy.sparse.csgraph import dijkstra
+bodytree=cKDTree(B0);BN=np.array(d['body']['normal']).reshape(-1,3)[first];BN/=np.linalg.norm(BN,axis=1,keepdims=True)
+def net(V,T,A,held,space,reach,far,least):
+    f,g=weld(V);P=V[f];t=g[T];t=t[(t[:,0]!=t[:,1])&(t[:,1]!=t[:,2])&(t[:,0]!=t[:,2])];n=len(P)
+    e=np.unique(np.sort(np.r_[t[:,[0,1]],t[:,[1,2]],t[:,[2,0]]],1),axis=0);G=sp.coo_matrix((np.linalg.norm(P[e[:,0]]-P[e[:,1]],axis=1)+1e-3,(e[:,0],e[:,1])),(n,n)).tocsr();G=G+G.T
+    seen=np.full(n,np.inf);nodes=[];k=int(rng.integers(n)) # the next point is the one furthest from all others
+    left,name=sp.csgraph.connected_components(G);main=np.bincount(name).argmax();seen[name!=main]=-1;k=int(np.where(name==main)[0][0])
+    while True:
+        nodes.append(k);d_=dijkstra(G,indices=k,limit=space*4 if len(nodes)>40 else np.inf);seen=np.minimum(seen,d_);k=int(seen.argmax())
+        if seen[k]<space:break
+    nodes=np.array(nodes);D=dijkstra(G,indices=nodes,limit=space*6);own=D.argmin(0);lost=~np.isfinite(D.min(0))
+    if lost.any():own[lost]=cKDTree(P[nodes]).query(P[lost])[1];D[own[lost],np.where(lost)[0]]=0
+    tri=own[t];tri=tri[(tri[:,0]!=tri[:,1])&(tri[:,1]!=tri[:,2])&(tri[:,0]!=tri[:,2])]
+    _,first_=np.unique(np.sort(tri,1),axis=0,return_index=True);tri=tri[first_]
+    edges,across={},[]
+    for q in tri:
+        for a,b,c in((q[0],q[1],q[2]),(q[1],q[2],q[0]),(q[2],q[0],q[1])):edges.setdefault((min(a,b),max(a,b)),[]).append(c)
+    for o in edges.values():
+        if len(o)==2 and o[0]!=o[1]:across.append(o)
+    edges=rng.permutation(np.array(list(edges)));across=rng.permutation(np.array(across))
+    near=np.argsort(D,0)[:5];dn=np.take_along_axis(D,near,0);dn[~np.isfinite(dn)]=space*6;w=np.maximum(dn[4]-dn[:4],0)**2+1e-9;w/=w.sum(0)
+    away=dijkstra(G,indices=np.unique(g[held]),min_only=True)[nodes];free=sm(away,8,far)
+    # The skin it can touch: points all over her body, and for each net point the nearest ones that face the same way on the same limb.
+    top=P[nodes];nn=normals(V,T)[f][nodes];ok_=cKDTree(top).query(B0)[0]<75;fr=np.ones(len(B0),bool);sk=[]
+    for i in order:
+        if fr[i] and ok_[i]:sk.append(i);fr[bodytree.query_ball_point(B0[i],20)]=False
+    sk=np.array(sk);near_d,c=cKDTree(B0[sk]).query(top,60);bad=np.einsum('ijk,ik->ij',BN[sk[c]],nn)<-.1
+    low_=top[:,1]<CROTCH+20;bad|=low_[:,None]&(B0[sk[c],0]*top[:,:1]<0);limb=lambda a:a/np.maximum(np.linalg.norm(a,axis=1,keepdims=True),1e-9);bad|=np.einsum('ijk,ik->ij',limb(BA[sk])[c],limb(A[f][nodes]))<.45
+    k=np.argsort(near_d+1e3*bad,1)[:,:12];touch=np.take_along_axis(c,k,1)
+    gap=np.clip(np.einsum('ij,ij->i',top-B0[sk[touch[:,0]]],BN[sk[touch[:,0]]]),3,40);gap=np.maximum(least,np.minimum(gap,5+.55*np.maximum(gap-5,0)));print('  skin',len(sk))
+    print('  net',len(nodes),'edges',len(edges),'across',len(across))
+    return dict(nodes=f[nodes],tri=tri,edges=edges,across=across,gap=gap,skin=first[sk],touch=touch,reach=free*reach,near=near[:4].T[g],w=w.T[g])
 # ---------------------------------------------------------------- pack
 head=dict(body=len(B),parts=[]);blob=b''
-def add(name,V,T,A,UV,h,j,w):
+def add(name,V,T,A,UV,h,j,w,held=None,**how):
     global blob
     k=np.argsort(-A,1)[:,:4];W=np.take_along_axis(A,k,1);W/=W.sum(1,keepdims=True);W=(W*255).round()
     li,lw=links(j,w);nrm=normals(V,T);shade=np.clip(1-.045*np.clip(-h,-1,4),.8,1.03)
     head['parts'].append(dict(name=name,count=len(V),index=T.size))
     for a,t in((V*20,'<i2'),(UV*10,'<i2'),(first[li],'<u2'),(T.ravel(),'<u2'),(nrm*127,'i1'),(k,'u1'),(W,'u1'),(lw*255,'u1'),(shade*200,'u1')):
         a=np.asarray(a).round();assert a.min()>=np.iinfo(np.dtype(t)).min and a.max()<=np.iinfo(np.dtype(t)).max,(name,t,a.min(),a.max());x=np.ascontiguousarray(a).astype(t).tobytes();blob+=x+bytes(-len(x)%4)
+    if held is not None:
+        q=net(V,T,A,held,**how);head['parts'][-1]['net']={k:int(len(q[k])) for k in('nodes','tri','edges','across','skin')}
+        for a,t in((q['nodes'],'<u2'),(q['tri'],'<u2'),(q['edges'],'<u2'),(q['across'],'<u2'),(q['skin'],'<u2'),(q['touch'],'<u2'),(q['gap']*4,'u1'),(q['reach']*2,'u1'),(q['near'],'<u2'),(q['w']*255,'u1')):
+            x=np.ascontiguousarray(np.asarray(a).round()).astype(t).tobytes();blob+=x+bytes(-len(x)%4)
     print(name,len(V),len(T),V.min(0).round(),V.max(0).round())
-add('Tee',TV,TT,TA,TUV,TH,tj,tw);add('Pants',PV,PT,PA,PUV,PH,pj,pw);add('Straps',SV,ST,SA,SV[:,:2],np.zeros(len(SV)),sj,sw)
+add('Tee',TV,TT,TA,TUV,TH,tj,tw,np.where(cKDTree(cv).query(TV)[0]<9)[0],space=24,reach=75,far=150,least=8);add('Pants',PV,PT,PA,PUV,PH,pj,pw,np.where((PV[:,1]>BAND-4)|(PV[:,1]<CUFF+4))[0],space=31,reach=55,far=170,least=4);add('Straps',SV,ST,SA,SV[:,:2],np.zeros(len(SV)),sj,sw)
 h=json.dumps(head).encode();h+=b' '*(-len(h)%4);open(OUT,'wb').write(gzip.compress(struct.pack('<I',len(h))+h+blob,9,mtime=0));print(os.path.getsize(OUT))

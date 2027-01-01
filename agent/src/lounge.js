@@ -1,9 +1,10 @@
 import * as T from 'three';
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { load as stored } from './store.js';
+import { drape } from './drape.js';
 
 // Cloud Lounge: a cropped tee, sweatpants, and the straps above their waistband. lounge.py makes lounge.bin.
-export const loungeUrl=new URL('./wardrobe/lounge.bin?v=1',import.meta.url).href;
+export const loungeUrl=new URL('./wardrobe/lounge.bin?v=2',import.meta.url).href;
 export const loungeWorn={value:false};
 
 // Skin well inside the loose cloth isn't drawn, so that it can't show through when she sits or kneels.
@@ -42,8 +43,8 @@ export async function lounge(body,bind){
   Pants:{color:0xd3d0cc,roughness:.97,bumpMap:weave(true),bumpScale:1.1,repeat:.03},
   Straps:{color:0xfbfbfb,roughness:.7}
  };
- const parts=[],updates=[];
- for(const {name,count,index} of head.parts){
+ const parts=[],updates=[],cloths=[];
+ for(const {name,count,index,net} of head.parts){
   const place=Float32Array.from(take(Int16Array,count*3),v=>v/2e4),uv=take(Int16Array,count*2),links=take(Uint16Array,count*4),tri=take(Uint16Array,index).slice();
   const normal=take(Int8Array,count*3).slice(),bones=take(Uint8Array,count*4),weights=take(Uint8Array,count*4),pull=take(Uint8Array,count*4),shade=take(Uint8Array,count);
   const {repeat=1,...look}=looks[name],g=new T.BufferGeometry(),p=new T.BufferAttribute(place.slice(),3);
@@ -60,10 +61,19 @@ export async function lounge(body,bind){
   g.setIndex(new T.BufferAttribute(tri,1));
   const o=new T.SkinnedMesh(g,new T.MeshStandardMaterial({...look,vertexColors:true,side:T.DoubleSide}));
   // Away from the hems the inside of the pants isn't drawn: it came through the deep folds of her lap when she sat.
-  if(name==='Pants')o.material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`if(!gl_FrontFacing&&vBumpMapUv.y>${(125*repeat).toFixed(3)}&&vBumpMapUv.y<${(1045*repeat).toFixed(3)})discard;
+  // Brushed cotton: the fibres standing on the surface catch the light where it turns away from the eye.
+  if(name!=='Straps')o.material.onBeforeCompile=shader=>{
+   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`outgoingLight*=1.+${name==='Pants'?'.3':'.55'}*pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),2.2);
+   #include <opaque_fragment>`);
+   if(name==='Pants')shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`if(!gl_FrontFacing&&vBumpMapUv.y>${(125*repeat).toFixed(3)}&&vBumpMapUv.y<${(1045*repeat).toFixed(3)})discard;
    #include <map_fragment>`)};
   o.name='Wear_Lounge_'+name;o.bind(body.skeleton,body.bindMatrix);o.visible=false;o.castShadow=o.receiveShadow=true;o.frustumCulled=false;parts.push(o);
-  // The cloth moves along with the soft movement of the skin nearest to it.
+  if(net){
+   const pull={};for(const [key,Type,n] of [['nodes',Uint16Array,net.nodes],['tri',Uint16Array,net.tri*3],['edges',Uint16Array,net.edges*2],['across',Uint16Array,net.across*2],
+    ['skin',Uint16Array,net.skin],['touch',Uint16Array,net.nodes*12],['gap',Uint8Array,net.nodes],['reach',Uint8Array,net.nodes],['near',Uint16Array,count*4],['w',Uint8Array,count*4]])pull[key]=take(Type,n).slice();
+   cloths.push(drape(o,body,bind,{...pull,links,follow}));continue;
+  }
+  // The straps move along with the soft movement of the skin nearest to them.
   const near=links.slice(),dst=p.array;
   updates.push(()=>{
    const now=body.geometry.attributes.position.array;
@@ -74,5 +84,5 @@ export async function lounge(body,bind){
    p.needsUpdate=true;
   });
  }
- return {parts,update:()=>{for(const run of updates)run()}};
+ return {parts,update:()=>{for(const run of updates)run()},settle:(dt,ground)=>{for(const c of cloths)c(dt,ground)}};
 }

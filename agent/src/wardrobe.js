@@ -57,7 +57,7 @@ export function wardrobe(root,nodes,load,fit,drop){
    look.then(l=>{
     for(const o of l.parts){
      root.remove(o);drop(o);o.geometry.dispose();
-     for(const t of Object.values(o.material))if(t?.isTexture){t.dispose();t.source.data?.close?.()}
+     o.userData.net?.dispose();for(const t of Object.values(o.material))if(t?.isTexture){t.dispose();t.source.data?.close?.()}
     }
    }).catch(()=>{});
   }
@@ -83,5 +83,5 @@ export function wardrobe(root,nodes,load,fit,drop){
   putAway(key);
   return true;
  }
- return {wear,update:()=>current.update()};
+ return {wear,update:()=>current.update(),settle:(dt,ground)=>current.settle?.(dt,ground)};
 }
