@@ -188,8 +188,9 @@ export function fitWardrobe(body,ivoryWorn){
   shader.uniforms.ivoryWorn=ivoryWorn;
   shader.uniforms.ginghamWorn=ivoryWorn.gingham;
   shader.uniforms.ivoryKnit=ivoryWorn.texture;
+  shader.uniforms.barePits=ivoryWorn.pits;
   shader.vertexShader='attribute vec3 suitRest; varying vec3 suitPoint; attribute float suitEdge; attribute vec3 seat; varying float evenEdge;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nevenEdge=suitEdge;suitPoint=suitRest+(suitRest.y>1.4?hemOffset:vec3(0.));if(ivoryWorn||ginghamWorn){transformed+=seat;suitPoint+=seat;}');
-  shader.fragmentShader='uniform bool ginghamWorn; uniform bool ivoryWorn; uniform sampler2D ivoryKnit; varying vec3 suitPoint; varying float evenEdge;\n'+shader.fragmentShader;
+  shader.fragmentShader='uniform bool barePits; uniform bool ginghamWorn; uniform bool ivoryWorn; uniform sampler2D ivoryKnit; varying vec3 suitPoint; varying float evenEdge;\n'+shader.fragmentShader;
   shader.vertexShader='attribute vec4 liningTint; varying vec4 baseTint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbaseTint=liningTint;');
   shader.fragmentShader='varying vec4 baseTint;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',`#include <map_fragment>
@@ -198,7 +199,8 @@ export function fitWardrobe(body,ivoryWorn){
    .replace('#include <color_fragment>',`#include <color_fragment>
     float suit=0.;
     // A scrap of the old swimsuit is painted in her armpit.
-    if(ivoryWorn||ginghamWorn)diffuseColor.rgb=mix(vec3(.525,.346,.302),diffuseColor.rgb,smoothstep(15.,23.,distance(vec3(abs(suitPoint.x),suitPoint.yz)*1000.,vec3(149.,1434.,-54.))));
+    float pit=barePits?1.-smoothstep(15.,23.,distance(vec3(abs(suitPoint.x),suitPoint.yz)*1000.,vec3(149.,1434.,-54.))):0.;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.525,.346,.302),pit);
     // Cherry uses the same pose-smoothed inner leg line, with a narrower
     // panel rising towards the bows. Anchor the checks in the rest pose.
     if(ginghamWorn && abs(suitPoint.x)<.21 && suitPoint.y>.83 && suitPoint.y<1.11){
@@ -266,12 +268,12 @@ export function fitWardrobe(body,ivoryWorn){
      diffuseColor.rgb=mix(diffuseColor.rgb,yarn,suit);
     }`)
    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-    roughnessFactor=mix(mix(roughnessFactor,.82,replaceHem),.91,suit);`)
+    roughnessFactor=mix(mix(roughnessFactor,.82,max(replaceHem,pit)),.91,suit);`)
    .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
-    metalnessFactor*=1.-max(replaceHem,suit);`)
+    metalnessFactor*=1.-max(max(replaceHem,pit),suit);`)
    .replace('#include <normal_fragment_maps>',`vec3 clothNormal=normal;
     #include <normal_fragment_maps>
-    normal=normalize(mix(normal,clothNormal,max(replaceHem,suit)));`);
+    normal=normalize(mix(normal,clothNormal,max(max(replaceHem,pit),suit)));`);
  };
  const fitted=new WeakSet(); // Sage tiers share one material.
  return parts=>{

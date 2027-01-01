@@ -43,16 +43,6 @@ export function gingham(parts,body){
   let n=0;while(n<idx.length&&g.attributes.position.getY(idx[n])>1.46)n++;
   g.setDrawRange(0,n-n%3);
  }
- // The source halter includes a detached patch on the inner left arm.
- // Drop only those faces. Keep vertex IDs for the sparse pose updates.
- const g=top.geometry,index=g.index.array,p=g.attributes.position;
- const keep=[];
- for(let i=0;i<index.length;i+=3){
-  const a=index[i],b=index[i+1],c=index[i+2];
-  if(Math.min(p.getX(a),p.getX(b),p.getX(c))>.15)continue;
-  keep.push(a,b,c);
- }
- g.setIndex(keep);
  printTop(top);
  parts.splice(0,parts.length,top,gold,pearl);
 

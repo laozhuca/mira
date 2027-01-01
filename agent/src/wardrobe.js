@@ -13,9 +13,20 @@ export const packUrl=key=>new URL('./wardrobe/'+key+'.bin?v=1',import.meta.url).
 const clothUrl=id=>new URL('./wardrobe/'+id+'.jpg?v=1',import.meta.url).href;
 export const garmentFiles=()=>[...PACKS.map(packUrl),...CLOTHS.map(clothUrl),weaveUrl,loungeUrl];
 
+// The halters come with a detached patch on the inside of the left arm.
+// Drop only its faces; the vertices keep their numbers for the sparse pose updates.
+function trim(g){
+ const index=g.index.array,p=g.attributes.position,keep=[];
+ for(let i=0;i<index.length;i+=3){
+  const [a,b,c]=index.subarray(i,i+3);
+  if(Math.min(p.getX(a),p.getX(b),p.getX(c))<=.15)keep.push(a,b,c);
+ }
+ g.setIndex(keep);
+}
+
 export function wardrobe(root,nodes,load,fit,drop){
  const body=nodes.Midnight,lining=body.material.map;
- const ivoryWorn={value:false,gingham:{value:false},texture:{value:null}};
+ const ivoryWorn={value:false,gingham:{value:false},pits:{value:false},texture:{value:null}};
  const tailor=fitWardrobe(body,ivoryWorn);
  hideUnder(body);
  const bind=body.geometry.attributes.position.array.slice();
@@ -45,6 +56,7 @@ export function wardrobe(root,nodes,load,fit,drop){
    const swing=/^Wear_Cocoa_(Gold|Pearls|Ties)$/.test(o.name);
    o.morphTargetInfluences=(swing?nodes.Wear_Sage_Tier1:body).morphTargetInfluences;
   }
+  for(const o of parts)if(/Halter$/.test(o.name))trim(o.geometry);
   const ties=key==='gingham'?gingham(parts,body):null;
   tailor(parts);
   return {parts,map,weave:ties?parts[0].material.map:null,update:ties?()=>{update();ties()}:update};
@@ -79,6 +91,7 @@ export function wardrobe(root,nodes,load,fit,drop){
   for(const o of next.parts){if(o.parent!==root)root.add(o);o.visible=true}
   ivoryWorn.value=key==='ivory';loungeWorn.value=key==='lounge';
   ivoryWorn.gingham.value=key==='gingham';
+  ivoryWorn.pits.value=['ivory','gingham','cocoa','riviera'].includes(key);
   ivoryWorn.texture.value=next.weave??null;
   body.material.map=next.map;
   current=next;
