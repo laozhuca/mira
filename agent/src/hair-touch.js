@@ -2,17 +2,21 @@ import * as T from 'three';
 import {gunzipSync} from 'three/examples/jsm/libs/fflate.module.js';
 import touch from './hair-touch.json';
 
-// Her hair gives way to her hand in the Hair clip. hair-touch.py finds how far the hand pushes the hair's
+// Her hair gives way to her hand in the Hair and Neck clips. hair-touch.py finds how far the hand pushes the hair's
 // outer surface in or lifts it, on a grid of height and angle around her head; each point of the hair
 // takes that by its depth above the skin.
 const V=T.Vector3;
-const {rows,columns,frames,height,angle}=touch,size=rows*columns*3;
-const track=new Int16Array(gunzipSync(Uint8Array.from(atob(touch.data),c=>c.charCodeAt(0))).buffer);
-for(let i=size;i<track.length;i++)track[i]+=track[i-size];
+const {rows,columns,height,angle}=touch,size=rows*columns*3;
+const tracks=Object.fromEntries(Object.entries(touch.clips).map(([clip,{start,frames,data}])=>{
+ const track=new Int16Array(gunzipSync(Uint8Array.from(atob(data),c=>c.charCodeAt(0))).buffer);
+ for(let i=size;i<track.length;i++)track[i]+=track[i-size];
+ return [clip,{start,frames,track}];
+}));
 
 export function press(clip,t){
- const f=(t-touch.start)*touch.fps;
- if(clip!==touch.clip||f<=0||f>=frames-1)return null;
+ if(!tracks[clip])return null;
+ const {start,frames,track}=tracks[clip],f=(t-start)*touch.fps;
+ if(f<=0||f>=frames-1)return null;
  const i=Math.floor(f),out=new Float32Array(size);
  for(let j=0;j<size;j++)out[j]=T.MathUtils.lerp(track[i*size+j],track[(i+1)*size+j],f-i)/1e5;
  return out;
@@ -109,13 +113,15 @@ export function giveWay(meshes,nodes){
   };
   material.needsUpdate=true;
  }
- const swing=springs(),head=nodes.mixamorigHead,finger=nodes[`mixamorig${touch.hand}HandMiddle2`],at=new V(),last=new V(),speed=new V(),scaled=new Float32Array(size);
- let still=true,seen=false;
+ const swing=springs(),head=nodes.mixamorigHead,fingers=['Left','Right'].map(k=>nodes[`mixamorig${k}HandMiddle2`]),at=new V(),other=new V(),last=new V(),speed=new V(),scaled=new Float32Array(size);
+ let still=true,seen=-1;
  return (dt,hair,amount)=>{
-  if(!hair&&still){seen=false;return}
-  at.setFromMatrixPosition(finger.matrixWorld);head.worldToLocal(at);
-  if(seen&&dt>0)speed.subVectors(at,last).divideScalar(dt);else speed.setScalar(0);
-  last.copy(at);seen=true;
+  if(!hair&&still){seen=-1;return}
+  // The hand that is nearer to her head is the one in her hair.
+  head.worldToLocal(at.setFromMatrixPosition(fingers[0].matrixWorld));head.worldToLocal(other.setFromMatrixPosition(fingers[1].matrixWorld));
+  const which=other.lengthSq()<at.lengthSq()?1:0;if(which)at.copy(other);
+  if(seen===which&&dt>0)speed.subVectors(at,last).divideScalar(dt);else speed.setScalar(0);
+  last.copy(at);seen=which;
   if(hair)for(let i=0;i<size;i++)scaled[i]=hair[i]*amount;
   const sets=swing(dt,hair?scaled:null,speed),d=field.image.data;
   for(let r=0,j=0;r<rows;r++)for(let c=0;c<columns;c++,j+=3)for(let s=0;s<2;s++)for(let a=0;a<3;a++)

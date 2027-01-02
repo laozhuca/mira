@@ -10,12 +10,16 @@ from scipy.spatial import cKDTree
 from scipy.interpolate import PchipInterpolator
 from scipy.ndimage import gaussian_filter1d
 DIR=sys.argv[1];FPS=24
-CLIPS={'Nails':'01-check-nails','Hair':'02-play-with-hair','Shift':'03-shift-weight','Hip':'04-check-hip','Shoulder':'05-check-shoulder'}
-USES={'Nails':['Left'],'Hair':['Right'],'Shift':[],'Hip':['Right'],'Shoulder':['Left']} # the hand she does it with
+CLIPS={'Nails':'01-check-nails','Hair':'02-play-with-hair','Shift':'03-shift-weight','Hip':'04-check-hip','Shoulder':'05-check-shoulder','Neck':'08-stretch-neck','Behind':'09-hands-behind-back'}
+USES={'Nails':['Left'],'Hair':['Right'],'Shift':[],'Hip':['Right'],'Shoulder':['Left'],'Neck':['Left'],'Behind':['Left','Right']} # the hand she does it with
 # Mira's head is larger and her shoulders are narrower: where the wrist goes instead, in metres (her left, up, forward) at some frames
 AIM={'Hair':[(12,0,0,0),(22,-.035,.02,-.03),(30,-.045,.03,-.075),(36,-.042,.03,-.065),(44,-.035,.012,-.02),(54,-.02,0,0),(66,-.035,-.01,-.02),(78,-.05,-.02,-.03),(94,0,0,0)],
-     'Shoulder':[(14,0,0,0),(28,-.03,.03,-.01),(70,-.03,.03,-.01),(92,0,0,0)]}
-RESTS={'Shoulder':(24,36,70,80)} # the hand lies on her skin between the middle two frames
+     'Shoulder':[(14,0,0,0),(28,-.03,.03,-.01),(70,-.03,.03,-.01),(92,0,0,0)],
+     'Neck':[(10,0,0,0),(20,.02,0,-.02),(33,0,-.01,-.04),(46,.01,-.025,-.085),(60,.01,-.025,-.085),(70,.015,-.02,-.075),(78,.03,-.01,-.03),(90,0,0,0)],
+     'Behind Left':[(10,0,0,0),(22,.05,.03,0),(74,.05,.03,0),(88,0,0,0)],'Behind Right':[(10,0,0,0),(22,-.05,.03,0),(74,-.05,.03,0),(88,0,0,0)]}
+# The hand lies on her skin between the middle two frames, or this far off it: her right hand lies in her left.
+RESTS={'Shoulder':(24,36,70,80,0),'Behind Left':(12,22,76,88,0),'Behind Right':(12,22,76,88,.036)}
+ROUND=['Behind'] # her hands go round her body: they leave it sideways on the way, and backwards once they are there
 # The capture turns her head less than she does in the videos: (from, fully from, fully until, until, degrees to her left, degrees down)
 TURNS={'Nails':(12,28,78,96,12,9),'Hip':(6,24,78,94,-5,9),'Shoulder':(12,26,76,92,-4,8)}
 gf=lambda a,s:gaussian_filter1d(a,s,axis=0,mode='nearest')
@@ -140,17 +144,19 @@ def fit(clip):
     print('  hips move, cm',(np.ptp(hip,axis=0)*100).round(1),'legs short by',short,'used',{s:[int(x) for x in np.flatnonzero(np.diff(np.r_[0,used[s]>.5,0]))] for s in USES[clip]})
     # her hands stay out of her body
     for s in USES[clip]:
-        if clip in AIM: a=np.array(AIM[clip],float);h={k:W[k] for k in names if k.startswith(s+'Hand')};ik(s+'Arm',s+'ForeArm',s+'Hand',p[s+'Hand']+gf(PchipInterpolator(a[:,0],a[:,1:])(t.clip(a[0,0],a[-1,0])),1.5),W,p);W.update(h);p=fk(W,hip)
+        both=clip if clip in AIM else clip+' '+s
+        if both in AIM: a=np.array(AIM[both],float);h={k:W[k] for k in names if k.startswith(s+'Hand')};ik(s+'Arm',s+'ForeArm',s+'Hand',p[s+'Hand']+gf(PchipInterpolator(a[:,0],a[:,1:])(t.clip(a[0,0],a[-1,0])),1.5),W,p);W.update(h);p=fk(W,hip)
         lie=np.zeros(F)
-        if clip in RESTS: a,b_,c,d_=RESTS[clip];lie=E((t-a)/(b_-a))*E((d_-t)/(d_-c))
+        gap=0
+        if both in RESTS: a,b_,c,d_,gap=RESTS[both];lie=E((t-a)/(b_-a))*E((d_-t)/(d_-c))
         at=skin(W,p,s);tips=[s+'Hand'+x for x in('','Middle1','Index1','Pinky1','Index3','Middle3','Ring3','Pinky3')]
         near=[(o,n,cKDTree(o)) for o,n in map(at,range(F))]
-        for it in range(8):
+        for it in range(12):
             push=np.zeros((F,3));deep=np.full(F,1.)
             for f in range(F):
-                o,n,tree=near[f];pts=np.stack([p[k][f] for k in tips]);dd,i=tree.query(pts,4);d=((pts[:,None]-o[i])*n[i]).sum(-1).mean(1)-np.array([.032,.018,.016,.016,.011,.011,.011,.011]);d=np.where(dd[:,0]>.14,1,d);j=d.argmin();deep[f]=d[j]
-                if d[j]<0 or lie[f]: push[f]=-d[j]*u(n[i[j]].mean(0))*(1 if d[j]<0 else lie[f])
-            if it in(0,7): print('  ',s,'hand nearest to skin, mm',(deep[::6]*1000).clip(-99,99).round().astype(int).tolist())
+                o,n,tree=near[f];pts=np.stack([p[k][f] for k in tips]);dd,i=tree.query(pts,4);d=((pts[:,None]-o[i])*n[i]).sum(-1).mean(1)-np.array([.032,.018,.016,.016,.011,.011,.011,.011]);d=np.where(dd[:,0]>.14,1,d)-gap*lie[f];j=d.argmin();deep[f]=d[j]
+                if d[j]<0 or lie[f]: push[f]=-d[j]*(u(u((p[s+'Hand'][f]-hip[f])*[1,0,1])*(1-lie[f])-np.array([0,0,1])*lie[f]) if clip in ROUND else u(n[i[j]].mean(0)))*(1 if d[j]<0 else lie[f])
+            if it in(0,11): print('  ',s,'hand nearest to skin, mm',(deep[::6]*1000).clip(-99,99).round().astype(int).tolist())
             g=gf(push,2)*(ends*np.maximum(used[s],.0))[:,None];k=min(1.7,np.abs(push).max()/max(1e-6,np.abs(g).max()));h={k:W[k] for k in names if k.startswith(s+'Hand')};ik(s+'Arm',s+'ForeArm',s+'Hand',p[s+'Hand']+g*k,W,p);W.update(h);p=fk(W,hip)
     q=np.stack([(W[par[k]].inv()*W[k] if k in par else W[k]).as_quat() for k in names],1);q*=np.sign((q[0]*rest[3:].reshape(-1,4)).sum(-1))[None,:,None];q[1:]*=np.cumprod(np.sign((q[1:]*q[:-1]).sum(-1,keepdims=True)),0)
     step=np.rad2deg(2*np.arccos(np.clip(np.abs((q[1:]*q[:-1]).sum(-1)),0,1)));i=np.unravel_index(step.argmax(),step.shape);print('   fastest joint',step.max().round(1),'deg/frame',names[i[1]],'at',i[0])
