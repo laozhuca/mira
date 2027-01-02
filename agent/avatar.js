@@ -12,7 +12,7 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=90';
+import { loadRig } from './rig.js?v=91';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
@@ -190,7 +190,7 @@ export class Avatar {
     if (!this.idleAction && t >= this.idleAfter) {
       if (!this.idleQueue.length) {
         // All of them in a new order each time, never the same one twice in a row.
-        const clips = ['Nails', 'Hair', 'Shift', 'Hip', 'Shoulder', 'Neck', 'Behind'];
+        const clips = ['Nails', 'Hair', 'Shift', 'Hip', 'Shoulder', 'Neck', 'Behind', 'Tuck', 'Sweep', 'Twirl', 'Fringe'];
         do this.idleQueue = clips.map((c) => [Math.random(), c]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
         while (this.idleQueue[0] === this.lastIdle);
       }
@@ -208,15 +208,16 @@ export class Avatar {
     const pulse = (a,b,c,d) => ease(unit((age-a)/(b-a))) * ease(unit((d-age)/(d-c)));
     pose.idleWeight = pulse(0, .6, length - .75, length);
     // Her hand is at her head, so that may not turn away from it.
-    if (clip === 'Hair' || clip === 'Neck') pose.stillHead = pose.idleWeight;
+    if (['Hair', 'Neck', 'Tuck', 'Sweep', 'Twirl', 'Fringe'].includes(clip)) pose.stillHead = pose.idleWeight;
     // She looks at what she is doing: the eyes go first, and come back before the head.
     // Gaze names are screen-relative in the head GLB: right is her left.
-    const look = { Nails: [.4, .75, 3.25, 3.7, 'Right', .95, 1.25], Hip: [.15, .5, 3.35, 3.75, 'Left', .55, 1.4], Shoulder: [.35, .65, 3.1, 3.55, 'Left', .9, 1.1], Behind: [.25, .6, 3.2, 3.65, 'Left', .1, 1.2] }[clip];
+    const look = { Nails: [.4, .75, 3.25, 3.7, 'Right', .95, 1.25], Hip: [.15, .5, 3.35, 3.75, 'Left', .55, 1.4], Shoulder: [.35, .65, 3.1, 3.55, 'Left', .9, 1.1], Behind: [.25, .6, 3.2, 3.65, 'Left', .1, 1.2],
+      Tuck: [.25, .6, 1.5, 1.95, 'Left', .1, 1], Fringe: [1.5, 1.85, 3, 3.4, 'Right', .3, -.9] }[clip];
     if (look) {
       const [a, b, c, d, side, across, down] = look, w = pose.ownLook = pulse(a, b, c, d);
-      pose['Gaze ' + side] = across * w; pose['Gaze Down'] = down * w;
+      pose['Gaze ' + side] = across * w; pose[down < 0 ? 'Gaze Up' : 'Gaze Down'] = Math.abs(down) * w;
     }
-    const smile = { Nails: .7 * pulse(1.5, 2.3, 3.2, 4.4), Behind: .55 * pulse(.3, 1, 3, 4.4) }[clip];
+    const smile = { Nails: .7 * pulse(1.5, 2.3, 3.2, 4.4), Behind: .55 * pulse(.3, 1, 3, 4.4), Twirl: .7 * pulse(1.4, 2.2, 3, 4.2) }[clip];
     if (smile && !this.expr) pose['Pose Smile'] = Math.max(pose['Pose Smile'] || 0, smile);
     return this.rig.sample(clip, age);
   }

@@ -2,23 +2,28 @@ import * as T from 'three';
 import {gunzipSync} from 'three/examples/jsm/libs/fflate.module.js';
 import touch from './hair-touch.json';
 
-// Her hair gives way to her hand in the Hair and Neck clips. hair-touch.py finds how far the hand pushes the hair's
+// Her hair gives way to her hand when she plays with it. hair-touch.py finds how far the hand pushes the hair's
 // outer surface in or lifts it, on a grid of height and angle around her head; each point of the hair
 // takes that by its depth above the skin.
 const V=T.Vector3;
-const {rows,columns,height,angle}=touch,size=rows*columns*3;
+const {rows,columns,height,angle}=touch,size=rows*columns*3,cells=rows*columns;
 const tracks=Object.fromEntries(Object.entries(touch.clips).map(([clip,{start,frames,data}])=>{
  const track=new Int16Array(gunzipSync(Uint8Array.from(atob(data),c=>c.charCodeAt(0))).buffer);
- for(let i=size;i<track.length;i++)track[i]+=track[i-size];
+ for(let i=cells;i<track.length;i++)track[i]+=track[i-cells];
  return [clip,{start,frames,track}];
 }));
+
+const outward=Array.from({length:columns},(_,c)=>{const a=angle[0]+(angle[1]-angle[0])*c/(columns-1);return [Math.sin(a),Math.cos(a)]});
 
 export function press(clip,t){
  if(!tracks[clip])return null;
  const {start,frames,track}=tracks[clip],f=(t-start)*touch.fps;
  if(f<=0||f>=frames-1)return null;
  const i=Math.floor(f),out=new Float32Array(size);
- for(let j=0;j<size;j++)out[j]=T.MathUtils.lerp(track[i*size+j],track[(i+1)*size+j],f-i)/1e5;
+ for(let n=0;n<cells;n++){
+  const r=T.MathUtils.lerp(track[i*cells+n],track[(i+1)*cells+n],f-i)/1e5,[x,z]=outward[n%columns];
+  out[n*3]=r*x;out[n*3+2]=r*z;
+ }
  return out;
 }
 export function share(a,b,w){
@@ -29,15 +34,14 @@ export function share(a,b,w){
 // fingers, comes along with them until it slips off, then swings about its resting shape and settles.
 // Neighbours along a strand are tied closely and those beside it loosely, so a push travels to the tips.
 // Two sets with different rhythms are mixed from strand to strand, so that the hair doesn't move as one sheet.
-const cells=rows*columns,STEP=1/180,HANG=4000,SIDE=260,CALM=10,PULL=70;
+const STEP=1/180,HANG=4000,SIDE=260,CALM=10,PULL=70;
 export function springs(){
  const sets=[{pace:1,damping:.07},{pace:1.35,damping:.09}].map(s=>({...s,x:new Float32Array(size),v:new Float32Array(size)}));
- const out=Array.from({length:columns},(_,c)=>{const a=angle[0]+(angle[1]-angle[0])*c/(columns-1);return [Math.sin(a),Math.cos(a)]});
  const from=new Float32Array(size),to=new Float32Array(size),drag=new T.Vector3();
  const grip=new Float32Array(cells),hold=new Float32Array(cells);let awake=false,left=0;
  function step(press,hand){
   for(let n=0,j=0;n<cells;n++,j+=3){
-   const [ox,oz]=out[n%columns],touching=Math.min(1,Math.max(0,-(press[j]*ox+press[j+2]*oz)/.01));
+   const [ox,oz]=outward[n%columns],touching=Math.min(1,Math.max(0,-(press[j]*ox+press[j+2]*oz)/.01));
    grip[n]=touching>grip[n]?touching:Math.max(touching,grip[n]-STEP/.5); // it takes a moment to slip off
   }
   for(let n=columns+1;n<cells-columns-1;n++)hold[n]=(4*grip[n]+2*(grip[n-1]+grip[n+1]+grip[n-columns]+grip[n+columns])
@@ -47,7 +51,7 @@ export function springs(){
     const up=r/(rows-1),w=2*Math.PI*beat*(1.15+3*up*up),k=w*w,c=2*damping*w,low=r?columns*3:0;
     for(let n=1;n<columns-1;n++)for(let a=0;a<3;a++){
      // Fingers lift the hair better than they shift it sideways, where it slips between them.
-     const side=a===1?0:out[n][a>>1],lift=hand.x*out[n][0]+hand.z*out[n][1],own=hand.getComponent(a);
+     const side=a===1?0:outward[n][a>>1],lift=hand.x*outward[n][0]+hand.z*outward[n][1],own=hand.getComponent(a);
      const pull=a===1?.4*own:.2*own+.8*lift*side;
      const i=(r*columns+n)*3+a,q=i+columns*3,z=i-low;
      v[i]+=STEP*(k*(press[i]-x[i])+HANG*(x[q]+x[z]-2*x[i])+SIDE*(x[i-3]+x[i+3]-2*x[i])
@@ -56,7 +60,7 @@ export function springs(){
    }
    for(let r=0;r<rows-1;r++){
     for(let n=1;n<columns-1;n++){
-     const j=(r*columns+n)*3,[ox,oz]=out[n],want=press[j]*ox+press[j+2]*oz;
+     const j=(r*columns+n)*3,[ox,oz]=outward[n],want=press[j]*ox+press[j+2]*oz;
      for(let a=0;a<3;a++)x[j+a]+=STEP*v[j+a];
      // The hand is solid: hair may swing away from it, never back through it. Nor does it enter her skin.
      const at=x[j]*ox+x[j+2]*oz,floor=(touch.skin[r*columns+n]-touch.hair[r*columns+n])/1e4+.004;
