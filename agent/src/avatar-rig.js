@@ -20,6 +20,7 @@ import { createRooms } from './rooms.js';
 import { createVisitor } from './vr.js';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
+const LID=.2; // how far her upper lids close as she looks down
 const ease=x=>T.MathUtils.smootherstep(x,0,1);
 // Mira's eyes are 1.78 m up; the camera sits a little above them.
 const CAMERA_HEIGHT=1.9,LENS=30;
@@ -168,8 +169,11 @@ export async function loadRig(canvas,progress){
    gaze["Gaze "+a]=v*(v+1)/2;
    gaze["Gaze "+b]=v*(v-1)/2;
   }
+  // Her upper lids come down with her eyes; left up, they bare the white above them and she looks startled.
+  const lower=LID*ease((.3-y/limit)/.9);
   for(const [mesh,pairs] of face)for(const [name,index] of pairs){
    let value=gaze[name]??pose[name]??0;
+   if(name==='Blink L'||name==='Blink R')value+=(1-value)*lower;
    if(GIVE[name])value*=1-pose.speechMix*Math.min(.8,GIVE[name]+.45*(pose['Pose Oh']||0)+.3*ee+.6*fv);
    if(name==='Pose Ee')value*=1-wide*pose.speechMix;
    if(name==='Pose F V')value*=1-.5*wide*pose.speechMix;
