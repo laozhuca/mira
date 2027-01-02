@@ -12,7 +12,7 @@
 //   onEnter, onHello        called as she walks on, and when she should greet
 //   gesture(name)           nod, shake, tilt, wink, shrug, eyeroll, smile,
 //                           grin, laugh, surprise, pout, ooh
-import { loadRig } from './rig.js?v=88';
+import { loadRig } from './rig.js?v=89';
 
 const unit = (x) => Math.max(0, Math.min(1, x));
 // Camera framings: all of her, her upper body for talking, or her face.
@@ -189,9 +189,12 @@ export class Avatar {
     if (this.idleAfter === null) this.idleAfter = t + 2 + Math.random();
     if (!this.idleAction && t >= this.idleAfter) {
       if (!this.idleQueue.length) {
-        const hands = Math.random() < .5 ? ['Inspect','Brush'] : ['Brush','Inspect'];
-        this.idleQueue = ['Shift', hands[0], 'Glance', hands[1], 'Shift'];
+        // All five in a new order each time, never the same one twice in a row.
+        const clips = ['Nails', 'Hair', 'Shift', 'Hip', 'Shoulder'];
+        do this.idleQueue = clips.map((c) => [Math.random(), c]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+        while (this.idleQueue[0] === this.lastIdle);
       }
+      this.lastIdle = this.idleQueue[0];
       this.idleAction = {clip:this.idleQueue.shift(), start:t};
     }
     if (!this.idleAction) return;
@@ -201,21 +204,19 @@ export class Avatar {
       this.idleAfter = t + 1.8 + Math.random() * 3;
       return;
     }
+    const length = this.rig.clips[clip].duration;
     const pulse = (a,b,c,d) => ease(unit((age-a)/(b-a))) * ease(unit((d-age)/(d-c)));
-    pose.idleWeight = pulse(0,.6,4.25,5);
-    if (clip === 'Brush') pose.stillHead = pose.idleWeight;
-    if (clip === 'Glance') {
-      // Gaze names are screen-relative in the head GLB. Lead each
-      // turn, then relax the eyes as the neck catches up.
-      pose.ownLook = pulse(0,.2,3.4,4.1);
-      pose['Gaze Right'] = .83 * pulse(.10,.23,1.51,1.94) + .72 * pulse(.10,.24,.49,1.14);
-      pose['Gaze Left'] = .74 * pulse(1.88,2.04,3.34,3.89) + .68 * pulse(1.88,2.04,2.31,2.93);
-    } else if (clip === 'Inspect') {
-      const watch = pulse(.22,.85,3.43,4.15);
-      pose.ownLook = watch;
-      pose['Gaze Down'] = (1.44 - .46 * pulse(1.25,1.69,2.82,3.44)) * watch;
-      pose['Gaze Left'] = .34 * watch;
+    pose.idleWeight = pulse(0, .6, length - .75, length);
+    // Her hand is at her head, so that may not turn away from it.
+    if (clip === 'Hair') pose.stillHead = pose.idleWeight;
+    // She looks at what she is doing: the eyes go first, and come back before the head.
+    // Gaze names are screen-relative in the head GLB: right is her left.
+    const look = { Nails: [.4, .75, 3.25, 3.7, 'Right', .95, 1.25], Hip: [.15, .5, 3.35, 3.75, 'Left', .55, 1.4], Shoulder: [.35, .65, 3.1, 3.55, 'Left', .9, 1.1] }[clip];
+    if (look) {
+      const [a, b, c, d, side, across, down] = look, w = pose.ownLook = pulse(a, b, c, d);
+      pose['Gaze ' + side] = across * w; pose['Gaze Down'] = down * w;
     }
+    if (clip === 'Nails' && !this.expr) pose['Pose Smile'] = Math.max(pose['Pose Smile'] || 0, .7 * pulse(1.5, 2.3, 3.2, 4.4));
     return this.rig.sample(clip, age);
   }
 

@@ -7,7 +7,13 @@ import {press,share} from './hair-touch.js';
 const ease=x=>T.MathUtils.smootherstep(x,0,1);
 const stride=3+4*data.bones.length;
 const decode=source=>new Int16Array(gunzipSync(Uint8Array.from(atob(source.data),c=>c.charCodeAt(0))).buffer);
-const speech=decode(data),resting=decode(actions);
+// packed: every channel on its own, as changes from frame to frame.
+function spread(packed){
+ const count=packed.length/stride,frames=new Int16Array(packed.length);
+ for(let j=0,n=0;j<stride;j++)for(let i=0,v=0;i<count;i++)frames[i*stride+j]=v+=packed[n++];
+ return frames;
+}
+const speech=decode(data),resting=spread(decode(actions));
 const temp=new T.Quaternion(),next=new T.Quaternion();
 const learnt={}; // longer sequences, loaded when they are first asked for
 function read(key,t){
@@ -36,10 +42,8 @@ export function motion(nodes,period){
  const clips={Elegant:{duration}};
  for(const key of ['34','35','36','37'])clips[key]={duration:5};
  for(const [key,[,count,fps]] of Object.entries(actions.clips))clips[key]={duration:(count-1)/fps};
- // packed: every channel on its own, as changes from frame to frame.
  function learn(key,packed,fps=24){
-  const count=packed.length/stride,frames=new Int16Array(packed.length);
-  for(let j=0,n=0;j<stride;j++)for(let i=0,v=0;i<count;i++)frames[i*stride+j]=v+=packed[n++];
+  const count=packed.length/stride,frames=spread(packed);
   learnt[key]={frames,clip:[0,count,fps]};clips[key]={duration:(count-1)/fps};
  }
  const forget=key=>{delete learnt[key]};

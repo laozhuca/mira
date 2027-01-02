@@ -2,9 +2,9 @@ import * as T from 'three';
 import {gunzipSync} from 'three/examples/jsm/libs/fflate.module.js';
 import touch from './hair-touch.json';
 
-// Her hair gives way to her hand in the Brush clip. A Blender cloth simulation, with the moving
-// hand as the collider, gives the displacement of the hair's outer surface on a grid of height
-// and angle around her head; each point of the hair takes it by its depth above the skin.
+// Her hair gives way to her hand in the Hair clip. hair-touch.py finds how far the hand pushes the hair's
+// outer surface in or lifts it, on a grid of height and angle around her head; each point of the hair
+// takes that by its depth above the skin.
 const V=T.Vector3;
 const {rows,columns,frames,height,angle}=touch,size=rows*columns*3;
 const track=new Int16Array(gunzipSync(Uint8Array.from(atob(touch.data),c=>c.charCodeAt(0))).buffer);
@@ -109,7 +109,7 @@ export function giveWay(meshes,nodes){
   };
   material.needsUpdate=true;
  }
- const swing=springs(),head=nodes.mixamorigHead,finger=nodes.mixamorigLeftHandMiddle2,at=new V(),last=new V(),speed=new V(),scaled=new Float32Array(size);
+ const swing=springs(),head=nodes.mixamorigHead,finger=nodes[`mixamorig${touch.hand}HandMiddle2`],at=new V(),last=new V(),speed=new V(),scaled=new Float32Array(size);
  let still=true,seen=false;
  return (dt,hair,amount)=>{
   if(!hair&&still){seen=false;return}
